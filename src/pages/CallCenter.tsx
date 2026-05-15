@@ -18,6 +18,9 @@ export default function CallCenter() {
   const [loading, setLoading] = useState(true);
   const [isDbReady, setIsDbReady] = useState(true);
   const [updating, setUpdating] = useState(false);
+  const [isQueued, setIsQueued] = useState(false);
+  const [checkingQueue, setCheckingQueue] = useState(false);
+  const [queueMessage, setQueueMessage] = useState<{ type: 'success' | 'error' | 'info', text: string } | null>(null);
   
   // Form States for drawer
   const [callNotes, setCallNotes] = useState('');
@@ -73,8 +76,28 @@ export default function CallCenter() {
       setCallNotes(selectedCandidate.notes || '');
       setPhoneOverride(selectedCandidate.phone || '');
       setInterviewDate('');
+      setQueueMessage(null);
+      checkQueueStatus(selectedCandidate.id);
     }
   }, [selectedCandidate]);
+
+  const checkQueueStatus = async (candidateId: string) => {
+    try {
+      setCheckingQueue(true);
+      const { data, error } = await supabase
+        .from('recruitment_onboarding_queue')
+        .select('id')
+        .eq('candidate_id', candidateId)
+        .maybeSingle();
+
+      if (error) throw error;
+      setIsQueued(!!data);
+    } catch (err) {
+      console.error('Queue check failure:', err);
+    } finally {
+      setCheckingQueue(false);
+    }
+  };
 
   const getOperationalStatus = (cand: Candidate): OperationalStatus => {
     if (cand.status === 'accepted') return 'Accepted';
@@ -159,6 +182,82 @@ export default function CallCenter() {
       setInterviewDate('');
     } catch (err: any) {
       alert(`Action Failed: ${err.message}`);
+    } finally {
+      setUpdating(false);
+    }
+  };
+
+  const sendToOnboarding = async () => {
+    if (!selectedCandidate) return;
+
+    // 1. Validation
+    if (selectedCandidate.status !== 'accepted') {
+      setQueueMessage({ type: 'error', text: 'Candidate must be Accepted first.' });
+      return;
+    }
+
+    if (!selectedCandidate.full_name || !phoneOverride) {
+      setQueueMessage({ type: 'error', text: 'Missing required data: Full Name and Phone are mandatory.' });
+      return;
+    }
+
+    try {
+      setUpdating(true);
+      setQueueMessage(null);
+
+      // 2. Duplicate Protection (Re-verify)
+      const { data: existing } = await supabase
+        .from('recruitment_onboarding_queue')
+        .select('id')
+        .eq('candidate_id', selectedCandidate.id)
+        .maybeSingle();
+
+      if (existing) {
+        setIsQueued(true);
+        setQueueMessage({ type: 'info', text: 'Candidate already exists in the Omega Onboarding Queue.' });
+        return;
+      }
+
+      // 3. Construct Payload
+      const payload = {
+        candidate_id: selectedCandidate.id,
+        full_name: selectedCandidate.full_name,
+        phone: phoneOverride,
+        email: selectedCandidate.email || '—',
+        job_title: selectedCandidate.position_id || 'Unspecified',
+        status: selectedCandidate.status,
+        source: "recruitment_hub",
+        queued_at: new Date().toISOString(),
+        notes: callNotes,
+        summary: selectedCandidate.summary || '—'
+      };
+
+      // 4. Insert
+      const { error: insertErr } = await supabase
+        .from('recruitment_onboarding_queue')
+        .insert({
+          candidate_id: selectedCandidate.id,
+          mapped_payload: payload,
+          onboarding_status: 'pending_omega_review',
+          is_approved: false
+        });
+
+      if (insertErr) throw insertErr;
+
+      setIsQueued(true);
+      setQueueMessage({ type: 'success', text: 'Successfully queued for Omega Onboarding.' });
+
+      // Optional: Add log entry
+      await supabase
+        .from('recruitment_call_logs')
+        .insert({
+          candidate_id: selectedCandidate.id,
+          outcome: 'Transferred to Onboarding',
+          notes: 'Accepted candidate bridge triggered successfully.'
+        });
+
+    } catch (err: any) {
+      setQueueMessage({ type: 'error', text: `Transfer Failed: ${err.message}` });
     } finally {
       setUpdating(false);
     }
@@ -474,13 +573,49 @@ export default function CallCenter() {
                 </div>
 
                 {/* Absolute Acceptance Command */}
-                <button
-                  disabled={updating}
-                  onClick={() => updateCandidate('Accepted')}
-                  className="w-full h-10 border border-emerald-500/30 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  <UserCheck size={15} /> Approve Final Acceptance
-                </button>
+                <div className="space-y-3 pt-2">
+                  <button
+                    disabled={updating}
+                    onClick={() => updateCandidate('Accepted')}
+                    className="w-full h-10 border border-emerald-500/30 bg-emerald-600/20 hover:bg-emerald-600 text-emerald-400 hover:text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                  >
+                    <UserCheck size={15} /> Approve Final Acceptance
+                  </button>
+
+                  {/* Omega Bridge Trigger */}
+                  <div className="relative group/bridge">
+                    <button
+                      disabled={updating || checkingQueue || isQueued || selectedCandidate.status !== 'accepted'}
+                      onClick={sendToOnboarding}
+                      className={`w-full h-12 rounded-xl text-xs font-black uppercase tracking-widest transition-all flex flex-col items-center justify-center gap-0.5 border ${
+                        isQueued 
+                          ? 'border-cyan-500/30 bg-cyan-500/10 text-cyan-400 cursor-default'
+                          : selectedCandidate.status === 'accepted'
+                            ? 'border-cyan-500/50 bg-cyan-600 hover:bg-cyan-500 text-white shadow-lg shadow-cyan-950/20'
+                            : 'border-white/5 bg-white/5 text-slate-500 cursor-not-allowed opacity-50'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {checkingQueue ? <RefreshCw size={14} className="animate-spin" /> : <Database size={14} />}
+                        {isQueued ? 'In Omega Onboarding Queue' : 'Send to Omega Onboarding'}
+                      </div>
+                      {selectedCandidate.status !== 'accepted' && !isQueued && (
+                        <span className="text-[8px] opacity-60">Accept candidate first</span>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Bridge Feedback */}
+                  {queueMessage && (
+                    <div className={`p-3 rounded-xl border text-[10px] font-bold uppercase tracking-wider ${
+                      queueMessage.type === 'success' ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400' :
+                      queueMessage.type === 'error' ? 'bg-red-500/10 border-red-500/20 text-red-400' :
+                      'bg-cyan-500/10 border-cyan-500/20 text-cyan-400'
+                    }`}>
+                      {queueMessage.text}
+                    </div>
+                  )}
+                </div>
               </div>
             </>
           ) : (
