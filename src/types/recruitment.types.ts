@@ -1,0 +1,39 @@
+export type CandidateStatus = 'screening' | 'shortlisted' | 'interviewing' | 'accepted' | 'rejected' | 'on_hold';
+export type CallStatus = 'pending' | 'no_answer' | 'busy' | 'connected' | 'wrong_number' | 'ready_for_followup';
+
+export interface JobPosition {
+  id: string;
+  title: string;
+  department?: string;
+  status: 'open' | 'filled' | 'paused' | 'closed';
+  requirements?: string;
+  created_at?: string;
+}
+
+export interface Candidate {
+  id: string;
+  full_name: string;
+  phone: string;
+  email?: string;
+  cv_url?: string;
+  status: CandidateStatus;
+  call_status: CallStatus;
+  position_id?: string;
+  source?: string;
+  source_date?: string;
+  screening_score: number;
+  summary?: string;
+  notes?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface OnboardingItem {
+  id: string;
+  candidate_id: string;
+  mapped_payload: Record<string, any>;
+  is_approved: boolean;
+  approved_at?: string;
+  omega_staff_id?: string;
+  created_at?: string;
+}
