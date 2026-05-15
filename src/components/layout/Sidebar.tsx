@@ -10,7 +10,7 @@ export function Sidebar() {
   const items = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard },
     { name: 'Candidates', path: '/candidates', icon: Users },
-    { name: 'Interviews', path: '/interviews', icon: PhoneCall },
+    { name: 'Call Center', path: '/call-center', icon: PhoneCall },
     { name: 'Jobs Catalog', path: '/jobs', icon: Briefcase },
     { name: 'Onboarding Bridge', path: '/bridge', icon: FileCheck2 },
     { name: 'Sally Settings', path: '/settings', icon: Settings },
