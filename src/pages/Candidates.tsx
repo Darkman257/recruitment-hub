@@ -62,8 +62,119 @@ export default function Candidates() {
     }
   };
 
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [form, setForm] = useState({
+    full_name: '',
+    phone: '',
+    email: '',
+    source: 'DIRECT ENTRY'
+  });
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!form.full_name || !form.phone) return;
+
+    try {
+      setIsRegistering(true);
+      const { data, error } = await supabase
+        .from('recruitment_candidates')
+        .insert([{
+          ...form,
+          status: 'screening',
+          call_status: 'pending',
+          screening_score: 0
+        }])
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      setCandidates(prev => [data as Candidate, ...prev]);
+      setIsModalOpen(false);
+      setForm({ full_name: '', phone: '', email: '', source: 'DIRECT ENTRY' });
+    } catch (err: any) {
+      alert(`Registration Failed: ${err.message}`);
+    } finally {
+      setIsRegistering(false);
+    }
+  };
+
   return (
     <div className="space-y-6 flex flex-col h-[calc(100vh-10rem)]">
+      {/* Registration Modal Overlay */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+          <GlassCard className="w-full max-w-md p-6 border-white/10 shadow-2xl relative">
+            <button 
+              onClick={() => setIsModalOpen(false)}
+              className="absolute top-4 right-4 text-slate-500 hover:text-white transition-colors"
+            >
+              <RefreshCw size={16} className="rotate-45" />
+            </button>
+
+            <h3 className="text-lg font-black text-white uppercase tracking-wider mb-6 flex items-center gap-2">
+              <UserPlus className="text-cyan-400" size={20} /> Register New Candidate
+            </h3>
+
+            <form onSubmit={handleRegister} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Full Name</label>
+                <input 
+                  required
+                  type="text" 
+                  value={form.full_name}
+                  onChange={e => setForm({...form, full_name: e.target.value})}
+                  placeholder="LEGAL FULL NAME"
+                  className="w-full h-10 bg-white/5 border border-white/10 rounded-xl px-4 text-xs font-bold text-white outline-none focus:border-cyan-500/50 transition-all"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Contact Phone</label>
+                <input 
+                  required
+                  type="tel" 
+                  value={form.phone}
+                  onChange={e => setForm({...form, phone: e.target.value})}
+                  placeholder="+20 1XX XXX XXXX"
+                  className="w-full h-10 bg-white/5 border border-white/10 rounded-xl px-4 text-xs font-bold text-white outline-none focus:border-cyan-500/50 transition-all font-mono"
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Email Address (Optional)</label>
+                <input 
+                  type="email" 
+                  value={form.email}
+                  onChange={e => setForm({...form, email: e.target.value})}
+                  placeholder="CANDIDATE@DOMAIN.COM"
+                  className="w-full h-10 bg-white/5 border border-white/10 rounded-xl px-4 text-xs font-bold text-white outline-none focus:border-cyan-500/50 transition-all"
+                />
+              </div>
+
+              <div className="pt-4 flex flex-col gap-3">
+                <div className="p-3 bg-amber-500/5 border border-amber-500/20 rounded-xl flex gap-3 items-start">
+                  <Database size={14} className="text-amber-500 shrink-0 mt-0.5" />
+                  <p className="text-[9px] font-bold text-amber-500/80 uppercase leading-tight">
+                    Compliance: Profile registration is restricted to Recruitment registry. Candidate will not appear in Omega Staff until fully accepted and staged.
+                  </p>
+                </div>
+
+                <button 
+                  type="submit"
+                  disabled={isRegistering}
+                  className="w-full h-11 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  {isRegistering ? <RefreshCw size={14} className="animate-spin" /> : <UserPlus size={14} />}
+                  Execute Registration
+                </button>
+              </div>
+            </form>
+          </GlassCard>
+        </div>
+      )}
+
       <div className="flex justify-between items-center shrink-0">
         <div className="flex flex-col gap-1">
           <h2 className="text-xl font-black tracking-tight text-white flex items-center gap-2">
@@ -72,6 +183,7 @@ export default function Candidates() {
           <p className="text-xs text-slate-400 uppercase tracking-widest font-bold">Global Registry Vector & Archive</p>
         </div>
         <button 
+          onClick={() => setIsModalOpen(true)}
           disabled={!isDbReady}
           className="h-9 px-4 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all border border-cyan-500/20 disabled:opacity-50 shadow-md shadow-cyan-950/10 shrink-0"
         >

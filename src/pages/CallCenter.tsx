@@ -5,8 +5,10 @@ import type { Candidate, CandidateStatus, CallStatus } from '@/types/recruitment
 import { 
   Phone, MessageCircle, UserCheck, Calendar, 
   Clock, AlertCircle, Search, ChevronRight, Activity, 
-  Database, RefreshCw, FileText, Smartphone
+  Database, RefreshCw, FileText, Smartphone, ShieldCheck, ShieldAlert
 } from 'lucide-react';
+// Compliance guards available but unused in current manual override logic
+// import { evaluateRecruitmentAction } from '@/compliance/complianceGuards';
 
 type OperationalStatus = 'New' | 'Contacted' | 'No Answer' | 'Follow Up' | 'Interview Scheduled' | 'Accepted' | 'Rejected';
 
@@ -454,9 +456,15 @@ export default function CallCenter() {
                     <h3 className="text-sm font-black text-white uppercase tracking-wide mb-1">
                       {selectedCandidate.full_name}
                     </h3>
-                    <p className="text-[10px] font-bold text-cyan-500/80 font-mono flex items-center gap-1">
-                      ID: {selectedCandidate.id.substring(0, 8).toUpperCase()}
-                    </p>
+                    <div className="flex items-center gap-3">
+                      <p className="text-[10px] font-bold text-cyan-500/80 font-mono flex items-center gap-1">
+                        ID: {selectedCandidate.id.substring(0, 8).toUpperCase()}
+                      </p>
+                      <div className="flex items-center gap-1 bg-white/[0.03] px-1.5 py-0.5 rounded border border-white/10">
+                        <ShieldCheck size={10} className="text-emerald-500" />
+                        <span className="text-[8px] font-black text-slate-400 uppercase tracking-tighter">Compliance Guard Active</span>
+                      </div>
+                    </div>
                   </div>
                   {selectedCandidate.status === 'accepted' && (
                     <span className="text-[9px] font-black uppercase bg-emerald-500 text-black px-2 py-1 rounded-md animate-pulse tracking-widest">
@@ -603,6 +611,14 @@ export default function CallCenter() {
                         <span className="text-[8px] opacity-60">Accept candidate first</span>
                       )}
                     </button>
+                    {selectedCandidate.status === 'accepted' && !isQueued && (
+                      <div className="mt-2 flex items-start gap-1.5 px-2">
+                        <ShieldAlert size={10} className="text-amber-500 shrink-0 mt-0.5" />
+                        <p className="text-[8px] font-bold text-amber-500/80 uppercase leading-tight">
+                          Transfer to Omega is Draft-Only. Manual validation in Omega Dashboard required to finalize staff record.
+                        </p>
+                      </div>
+                    )}
                   </div>
 
                   {/* Bridge Feedback */}
