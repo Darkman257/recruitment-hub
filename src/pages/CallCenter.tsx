@@ -7,6 +7,7 @@ import {
   Clock, AlertCircle, Search, ChevronRight, Activity, 
   Database, RefreshCw, FileText, Smartphone, ShieldCheck, ShieldAlert
 } from 'lucide-react';
+import { CandidateCvCover } from '@/components/recruitment/CandidateCvCover';
 // Compliance guards available but unused in current manual override logic
 // import { evaluateRecruitmentAction } from '@/compliance/complianceGuards';
 
@@ -28,6 +29,50 @@ export default function CallCenter() {
   const [callNotes, setCallNotes] = useState('');
   const [interviewDate, setInterviewDate] = useState('');
   const [phoneOverride, setPhoneOverride] = useState('');
+  const [isCvCoverOpen, setIsCvCoverOpen] = useState(false);
+
+  const handleCopySummary = () => {
+    if (!selectedCandidate) return;
+    
+    const f = (val: any): string => {
+      if (val === null || val === undefined) return "غير متاح";
+      const s = String(val).trim();
+      if (s === "" || s.toLowerCase() === "nan" || s.toLowerCase() === "undefined" || s.toLowerCase() === "null" || s === "—") {
+        return "غير متاح";
+      }
+      return s;
+    };
+
+    const text = `البيانات الشخصية:
+الاسم: ${f(selectedCandidate.full_name)}
+بيانات التواصل: تليفون: ${f(selectedCandidate.phone)} | إيميل: ${f(selectedCandidate.email)}
+المسمى الوظيفي: ${f(selectedCandidate.target_role)}
+
+الملخص المهني:
+الخبرة: ${f(selectedCandidate.years_exp)}
+التخصص: ${f(selectedCandidate.target_role)}
+المهارات: ${f(selectedCandidate.software_skills)}
+
+التعليم والمهارات:
+المؤهل: ${f(selectedCandidate.education)}
+
+بيانات التوظيف الداخلية:
+أولوية الاتصال: ${f(selectedCandidate.call_priority)}
+قرار التوظيف الحالي: ${f(selectedCandidate.decision || selectedCandidate.status)}
+ملف المصدر: ${f(selectedCandidate.source_file || selectedCandidate.source)}`;
+
+    navigator.clipboard.writeText(text)
+      .then(() => {
+        alert("تم نسخ الملخص بنجاح!");
+      })
+      .catch((err) => {
+        console.error("Failed to copy:", err);
+      });
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
 
   const checkSupabaseConfig = () => {
     const url = import.meta.env.VITE_SUPABASE_URL;
@@ -494,6 +539,15 @@ export default function CallCenter() {
                   </a>
                 </div>
 
+                {/* CV Cover View Trigger */}
+                <button
+                  onClick={() => setIsCvCoverOpen(true)}
+                  className="w-full h-10 border border-cyan-500/30 bg-cyan-600/10 hover:bg-cyan-600 text-cyan-400 hover:text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all flex items-center justify-center gap-2"
+                  title="View Candidate CV Cover"
+                >
+                  <FileText size={14} /> عرض C.V Cover
+                </button>
+
                 {/* Mobile Input Verification */}
                 <div className="space-y-2">
                   <label className="text-[9px] font-black uppercase tracking-widest text-slate-500 flex items-center gap-1">
@@ -647,6 +701,46 @@ export default function CallCenter() {
           )}
         </GlassCard>
       </div>
+
+      {/* CV Cover Modal Overlay */}
+      {isCvCoverOpen && selectedCandidate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 overflow-y-auto">
+          <GlassCard className="w-full max-w-4xl p-6 border border-white/10 shadow-2xl relative bg-[#0C0D0F]/95 max-h-[90vh] overflow-y-auto flex flex-col">
+            <button 
+              onClick={() => setIsCvCoverOpen(false)}
+              className="absolute top-4 right-4 text-slate-500 hover:text-white transition-colors no-print"
+            >
+              <RefreshCw size={16} className="rotate-45" />
+            </button>
+
+            <div className="flex-1 overflow-y-auto pr-2 pb-4">
+              <CandidateCvCover candidate={selectedCandidate} />
+            </div>
+
+            {/* Modal Actions */}
+            <div className="border-t border-white/5 pt-4 mt-4 flex justify-end gap-3 shrink-0 no-print" dir="rtl">
+              <button
+                onClick={handleCopySummary}
+                className="h-10 px-5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2"
+              >
+                نسخ الملخص (Copy)
+              </button>
+              <button
+                onClick={handlePrint}
+                className="h-10 px-5 bg-white/5 hover:bg-white/10 border border-white/10 text-slate-300 rounded-xl text-xs font-bold uppercase tracking-wider transition-all flex items-center gap-2"
+              >
+                طباعة (Print)
+              </button>
+              <button
+                onClick={() => setIsCvCoverOpen(false)}
+                className="h-10 px-5 bg-transparent hover:bg-white/5 text-slate-400 hover:text-white rounded-xl text-xs font-bold uppercase tracking-wider transition-all"
+              >
+                إغلاق (Close)
+              </button>
+            </div>
+          </GlassCard>
+        </div>
+      )}
     </div>
   );
 }

@@ -26,6 +26,15 @@ export interface Candidate {
   notes?: string;
   created_at?: string;
   updated_at?: string;
+  // Arabic C.V Cover optional fields
+  target_role?: string;
+  years_exp?: string | number;
+  education?: string;
+  software_skills?: string;
+  executive_summary_ar?: string;
+  call_priority?: string;
+  decision?: string;
+  source_file?: string;
 }
 
 export interface OnboardingItem {
