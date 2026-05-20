@@ -1,11 +1,22 @@
 import type { Candidate } from '@/types/recruitment.types';
 import { User, Briefcase, Award, GraduationCap, ClipboardList, Shield } from 'lucide-react';
+import omegaLogo from '@/assets/omega/omega-logo-clean.png';
 
 interface CandidateCvCoverProps {
   candidate: Candidate;
 }
 
 export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
+  // Parse embedded JSON from notes if it exists
+  let parsedNotes: any = null;
+  if (candidate.notes && typeof candidate.notes === 'string' && candidate.notes.trim().startsWith('{')) {
+    try {
+      parsedNotes = JSON.parse(candidate.notes);
+    } catch (e) {
+      // Not JSON, ignore
+    }
+  }
+
   // Safe field formatter with strict empty/null/nan check
   const f = (val: any): string => {
     if (val === null || val === undefined) return "غير متاح";
@@ -15,6 +26,58 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
     }
     return s;
   };
+
+  const getCandidateField = (candidateObj: any, aliases: string[], fallback: string = "غير متاح"): string => {
+    const checkValue = (val: any) => {
+      if (val === null || val === undefined) return null;
+      const s = String(val).trim();
+      if (s === "" || s.toLowerCase() === "nan" || s.toLowerCase() === "undefined" || s.toLowerCase() === "null" || s === "—") {
+        return null;
+      }
+      return s;
+    };
+
+    // Check direct fields first
+    for (const alias of aliases) {
+      const val = checkValue(candidateObj[alias]);
+      if (val !== null) return val;
+    }
+    
+    // Check external JSON/metadata sources
+    const extSources = [candidateObj.metadata, candidateObj.raw, candidateObj.import_payload, parsedNotes];
+    for (const src of extSources) {
+      if (src && typeof src === 'object') {
+        for (const alias of aliases) {
+          const val = checkValue(src[alias]);
+          if (val !== null) return val;
+        }
+      }
+    }
+
+    return fallback;
+  };
+
+  // Mapped Values
+  const name = getCandidateField(candidate, ['full_name', 'name', 'candidate_name']);
+  const phone = getCandidateField(candidate, ['primary_phone', 'phone', 'mobile', 'phone_number']);
+  const email = getCandidateField(candidate, ['email']);
+  const targetRole = getCandidateField(candidate, ['target_role', 'targetRole', 'position', 'applied_position', 'job_title']);
+  const yearsExp = getCandidateField(candidate, ['years_exp', 'yearsExperience', 'years_of_experience', 'experience_years']);
+  const education = getCandidateField(candidate, ['education', 'qualification', 'degree']);
+  const softwareSkills = getCandidateField(candidate, ['software_skills', 'technical_skills', 'skills', 'tools']);
+  const execSummary = getCandidateField(candidate, ['executive_summary_ar', 'executive_summary', 'summary', 'cv_summary']);
+  const sourceFile = getCandidateField(candidate, ['source_file', 'cv_file', 'file_name', 'source']);
+  const decision = getCandidateField(candidate, ['decision', 'import_decision', 'status']);
+  const callPriority = getCandidateField(candidate, ['call_priority', 'priority']);
+
+  let displayStrengths = "غير متاح";
+  if (parsedNotes && parsedNotes.raw_notes && f(parsedNotes.raw_notes) !== "غير متاح") {
+    displayStrengths = f(parsedNotes.raw_notes);
+  } else if (candidate.notes && !candidate.notes.trim().startsWith('{') && f(candidate.notes) !== "غير متاح") {
+    displayStrengths = f(candidate.notes);
+  } else if (softwareSkills !== "غير متاح") {
+    displayStrengths = `خبرة واضحة في: ${softwareSkills}`;
+  }
 
   return (
     <div dir="rtl" className="w-full text-right font-sans print-container text-slate-200 space-y-6">
@@ -57,17 +120,23 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
       `}</style>
 
       {/* Header Banner */}
-      <div className="border-b border-cyan-500/30 pb-4 print-header flex justify-between items-end">
-        <div>
-          <span className="text-[10px] font-black uppercase tracking-widest text-cyan-400 print-accent block mb-1">
-            NEXUS RECRUITMENT MATRIX
-          </span>
-          <h2 className="text-xl font-black text-white print-val uppercase tracking-tight">
-            C.V COVER / غلاف السيرة الذاتية
-          </h2>
+      <div dir="ltr" className="border-b border-cyan-500/30 pb-5 print-header flex items-center justify-between">
+        {/* Logo Block (Left) */}
+        <div className="flex-shrink-0 text-left">
+          <img src={omegaLogo} alt="OMEGA" className="w-[180px] object-contain print:w-[200px]" />
         </div>
-        <div className="text-left font-mono text-[9px] text-slate-500">
-          ID: {candidate.id.substring(0, 8).toUpperCase()}
+
+        {/* Title Block (Right) */}
+        <div dir="rtl" className="text-right flex flex-col items-end">
+          <div className="text-left font-mono text-[10px] font-bold text-slate-500 print-label mb-2">
+            ID: {candidate.id.substring(0, 8).toUpperCase()}
+          </div>
+          <h2 className="text-xl font-black text-white print-val uppercase tracking-tight">
+            غلاف السيرة الذاتية / C.V COVER
+          </h2>
+          <span className="text-[11px] font-bold text-cyan-400 print-accent block mt-1">
+            تقرير داخلي لإدارة الموارد البشرية
+          </span>
         </div>
       </div>
 
@@ -82,19 +151,19 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
           <div className="space-y-2.5 text-xs">
             <div className="flex justify-between items-center">
               <span className="text-slate-500 print-label">الاسم:</span>
-              <span className="font-bold text-white print-val">{f(candidate.full_name)}</span>
+              <span className="font-bold text-white print-val">{name}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500 print-label">التليفون:</span>
-              <span className="font-bold text-white print-val font-mono">{f(candidate.phone)}</span>
+              <span className="font-bold text-white print-val font-mono">{phone}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500 print-label">البريد الإلكتروني:</span>
-              <span className="font-bold text-white print-val font-mono">{f(candidate.email)}</span>
+              <span className="font-bold text-white print-val font-mono">{email}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500 print-label">المسمى الوظيفي:</span>
-              <span className="font-bold text-white print-val">{f(candidate.target_role)}</span>
+              <span className="font-bold text-white print-val">{targetRole}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500 print-label">العنوان:</span>
@@ -112,17 +181,17 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
             <div className="flex justify-between items-center">
               <span className="text-slate-500 print-label">سنوات الخبرة:</span>
               <span className="font-bold text-white print-val">
-                {f(candidate.years_exp)} {f(candidate.years_exp) !== "غير متاح" ? "سنوات" : ""}
+                {yearsExp} {yearsExp !== "غير متاح" && !yearsExp.includes("سنوات") && !yearsExp.includes("years") ? "سنوات" : ""}
               </span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500 print-label">التخصص / الدور المستهدف:</span>
-              <span className="font-bold text-white print-val">{f(candidate.target_role)}</span>
+              <span className="font-bold text-white print-val">{targetRole}</span>
             </div>
             <div className="space-y-1 pt-1.5">
               <span className="text-slate-500 print-label block">الملخص التنفيذي:</span>
               <p className="text-[11px] leading-relaxed text-slate-300 print-val bg-white/[0.01] print:bg-transparent border border-white/5 print:border-none p-2.5 rounded-lg font-bold">
-                {f(candidate.executive_summary_ar || candidate.summary)}
+                {execSummary}
               </p>
             </div>
           </div>
@@ -137,8 +206,8 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
             <div className="space-y-1">
               <span className="text-slate-500 print-label block">المهارات والبرامج:</span>
               <div className="flex flex-wrap gap-1.5 pt-1">
-                {f(candidate.software_skills) !== "غير متاح" ? (
-                  f(candidate.software_skills).split(/[,،\n]/).map((skill, index) => {
+                {softwareSkills !== "غير متاح" ? (
+                  softwareSkills.split(/[,،\n]/).map((skill, index) => {
                     const cleanSkill = skill.trim();
                     if (!cleanSkill) return null;
                     return (
@@ -155,7 +224,7 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
             <div className="space-y-1 pt-1.5">
               <span className="text-slate-500 print-label block">نقاط القوة (من البيانات الموجودة):</span>
               <p className="text-[11px] leading-relaxed text-slate-300 print-val bg-white/[0.01] print:bg-transparent border border-white/5 print:border-none p-2.5 rounded-lg font-bold">
-                {f(candidate.notes)}
+                {displayStrengths}
               </p>
             </div>
           </div>
@@ -169,11 +238,11 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
           <div className="space-y-2.5 text-xs">
             <div className="flex justify-between items-center">
               <span className="text-slate-500 print-label">المؤهل الدراسي:</span>
-              <span className="font-bold text-white print-val">{f(candidate.education)}</span>
+              <span className="font-bold text-white print-val">{education}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500 print-label">المهارات التقنية:</span>
-              <span className="font-bold text-white print-val">{f(candidate.software_skills)}</span>
+              <span className="font-bold text-white print-val">{softwareSkills}</span>
             </div>
             <div className="flex justify-between items-center">
               <span className="text-slate-500 print-label">اللغات:</span>
@@ -192,15 +261,15 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
           <div className="flex justify-between items-center md:flex-col md:items-start md:gap-1">
             <span className="text-slate-500 print-label">أولوية الاتصال:</span>
-            <span className="font-black text-white print-val bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded uppercase text-[10px] tracking-widest">{f(candidate.call_priority)}</span>
+            <span className="font-black text-white print-val bg-cyan-500/10 border border-cyan-500/20 px-2 py-0.5 rounded uppercase text-[10px] tracking-widest">{callPriority}</span>
           </div>
           <div className="flex justify-between items-center md:flex-col md:items-start md:gap-1">
             <span className="text-slate-500 print-label">قرار التوظيف الحالي:</span>
-            <span className="font-black text-white print-val bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded uppercase text-[10px] tracking-widest">{f(candidate.decision || candidate.status)}</span>
+            <span className="font-black text-white print-val bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded uppercase text-[10px] tracking-widest">{decision}</span>
           </div>
           <div className="flex justify-between items-center md:flex-col md:items-start md:gap-1 col-span-1">
             <span className="text-slate-500 print-label">ملف المصدر:</span>
-            <span className="font-bold text-slate-400 print-val font-mono truncate max-w-[180px] block">{f(candidate.source_file || candidate.source)}</span>
+            <span className="font-bold text-slate-400 print-val font-mono truncate max-w-[180px] block">{sourceFile}</span>
           </div>
         </div>
       </div>
@@ -215,3 +284,4 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
     </div>
   );
 }
+
