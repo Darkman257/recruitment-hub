@@ -111,13 +111,20 @@ export default function Jobs() {
     const nextStatus = job.status === 'open' ? 'paused' : job.status === 'paused' ? 'open' : null;
     if (!nextStatus) return;
     setError('');
-    const { error: updateError } = await supabase
+    const { data: updatedJob, error: updateError } = await supabase
       .from('recruitment_job_positions')
       .update({ status: nextStatus })
       .eq('id', job.id)
-      .eq('organization_id', selectedOrganizationId);
-    if (updateError) setError(updateError.message);
-    else setJobs((current) => current.map((item) => item.id === job.id ? { ...item, status: nextStatus } : item));
+      .eq('organization_id', selectedOrganizationId)
+      .select('id')
+      .maybeSingle();
+    if (updateError) {
+      setError(updateError.message);
+    } else if (!updatedJob) {
+      setError('Job was not updated. Company access may have changed; refresh the catalog.');
+    } else {
+      setJobs((current) => current.map((item) => item.id === job.id ? { ...item, status: nextStatus } : item));
+    }
   };
 
   return (
