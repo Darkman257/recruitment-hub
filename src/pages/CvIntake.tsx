@@ -63,6 +63,7 @@ export default function CvIntake() {
   const [jobs, setJobs] = useState<IntakeJob[]>([]);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -84,6 +85,26 @@ export default function CvIntake() {
   useEffect(() => {
     void Promise.resolve().then(loadJobs);
   }, [loadJobs]);
+
+  const retryDispatch = async (job: IntakeJob) => {
+    if (retryingJobId || !['uploaded', 'failed'].includes(job.status)) return;
+    setRetryingJobId(job.id);
+    setError('');
+    setNotice('');
+
+    const { data, error: dispatchError } = await supabase.functions.invoke('dispatch-cv-intake', {
+      body: { job_id: job.id },
+    });
+
+    if (dispatchError || data?.status !== 'queued') {
+      setError(`Could not dispatch ${job.original_filename}. Confirm the parser webhook configuration and retry. ${dispatchError?.message ?? data?.error ?? ''}`);
+    } else {
+      setNotice(`Queued ${job.original_filename} for CV extraction.`);
+    }
+
+    await loadJobs();
+    setRetryingJobId(null);
+  };
 
   const addFiles = (incoming: FileList | File[]) => {
     const next = Array.from(incoming);
@@ -173,7 +194,7 @@ export default function CvIntake() {
         ? ` وتم إرسال ${queuedCount} إلى محرك التحليل.`
         : '';
       const pendingMessage = pendingParserCount
-        ? ` ${pendingParserCount} ملف محفوظ وينتظر إعداد اتصال محرك التحليل.`
+        ? ` ${pendingParserCount} ملف محفوظ ولم يتم إرساله لمحرك التحليل بعد؛ راجع الاتصال وأعد المحاولة من قائمة الملفات.`
         : '';
       setNotice(`تم رفع وحفظ ${uploadedCount} ملف في المخزن الخاص.${queueMessage}${pendingMessage}`);
     }
@@ -327,8 +348,21 @@ export default function CvIntake() {
                         {job.candidate_id ? ` · Candidate ${job.candidate_id.slice(0, 8)}` : ''}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/15 bg-amber-500/5 px-2.5 py-1.5 text-[10px] font-bold text-amber-300">
-                      <Clock3 size={12} /> {statusLabel(job.status)}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/15 bg-amber-500/5 px-2.5 py-1.5 text-[10px] font-bold text-amber-300">
+                        <Clock3 size={12} /> {statusLabel(job.status)}
+                      </div>
+                      {['uploaded', 'failed'].includes(job.status) && (
+                        <button
+                          type="button"
+                          onClick={() => void retryDispatch(job)}
+                          disabled={retryingJobId !== null}
+                          className="flex items-center gap-1.5 rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-[10px] font-bold text-cyan-300 hover:bg-cyan-500/10 disabled:opacity-40"
+                        >
+                          <RefreshCw size={11} className={retryingJobId === job.id ? 'animate-spin' : ''} />
+                          {retryingJobId === job.id ? 'Retrying...' : 'Retry dispatch'}
+                        </button>
+                      )}
                     </div>
                   </div>
 
