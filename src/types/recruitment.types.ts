@@ -13,7 +13,7 @@ export interface JobPosition {
 export interface Candidate {
   id: string;
   full_name: string;
-  phone: string;
+  phone: string | null;
   email?: string;
   cv_url?: string;
   status: CandidateStatus;
