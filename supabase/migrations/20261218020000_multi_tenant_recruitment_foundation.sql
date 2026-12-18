@@ -315,6 +315,11 @@ drop policy if exists owner_insert_recruitment_candidates on public.recruitment_
 drop policy if exists owner_update_recruitment_candidates on public.recruitment_candidates;
 drop policy if exists owner_delete_recruitment_candidates on public.recruitment_candidates;
 
+drop policy if exists recruitment_candidates_select_scoped on public.recruitment_candidates;
+drop policy if exists recruitment_candidates_insert_platform on public.recruitment_candidates;
+drop policy if exists recruitment_candidates_update_platform on public.recruitment_candidates;
+drop policy if exists recruitment_candidates_delete_platform on public.recruitment_candidates;
+
 create policy recruitment_candidates_select_scoped
 on public.recruitment_candidates for select to authenticated
 using (
@@ -359,6 +364,8 @@ on public.recruitment_candidates for delete to authenticated
 using (public.is_nexus_owner());
 
 drop policy if exists nexus_owner_all_recruitment_profiles on public.recruitment_profiles;
+drop policy if exists recruitment_profiles_select_scoped on public.recruitment_profiles;
+
 create policy recruitment_profiles_select_scoped
 on public.recruitment_profiles for select to authenticated
 using (
