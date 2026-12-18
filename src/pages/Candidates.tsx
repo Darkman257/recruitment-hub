@@ -131,13 +131,13 @@ export default function Candidates() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Contact Phone</label>
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Contact Phone (Optional)</label>
                 <input 
                   required
                   type="tel" 
                   value={form.phone}
                   onChange={e => setForm({...form, phone: e.target.value})}
-                  placeholder="+20 1XX XXX XXXX"
+                  placeholder="Optional — +20 1XX XXX XXXX"
                   className="w-full h-10 bg-white/5 border border-white/10 rounded-xl px-4 text-xs font-bold text-white outline-none focus:border-cyan-500/50 transition-all font-mono"
                 />
               </div>
