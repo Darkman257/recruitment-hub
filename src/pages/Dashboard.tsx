@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { LayoutDashboard, Users, RefreshCw, Database, PhoneCall, ArrowRight, FileCheck2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -22,9 +22,8 @@ export default function Dashboard() {
     return url && key && !url.includes('your-supabase') && !url.includes('placeholder');
   };
 
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async () => {
     try {
-      setLoading(true);
       
       if (!checkSupabaseConfig()) {
         setIsDbReady(false);
@@ -72,16 +71,16 @@ export default function Dashboard() {
         acceptedCandidates: acceptedCount?.toString() || '0',
         onboardingQueued: queuedCount?.toString() || '0'
       });
-    } catch (err) {
+    } catch {
       setIsDbReady(false);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchStats();
-  }, []);
+    void fetchStats();
+  }, [fetchStats]);
 
   const statsConfig = [
     { title: 'Global Roster', value: stats.activePipeline, change: 'Total Database Index', icon: Users, col: 'text-cyan-400' },
@@ -174,7 +173,7 @@ export default function Dashboard() {
                 Central database sync is required to unlock full operational intelligence.
               </p>
               <button 
-                onClick={fetchStats}
+                onClick={() => { setLoading(true); void fetchStats(); }}
                 className="mt-8 h-9 px-6 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-black uppercase tracking-widest text-slate-300 flex items-center gap-2 transition-all"
               >
                 <RefreshCw size={12} /> Sync Global Matrix
