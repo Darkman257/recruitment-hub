@@ -22,6 +22,8 @@ type IntakeJob = {
   file_size: number;
   status: 'uploaded' | 'queued' | 'processing' | 'parsed' | 'needs_review' | 'failed';
   error_message: string | null;
+  candidate_id: string | null;
+  extracted_data: Record<string, unknown>;
   created_at: string;
 };
 
@@ -70,7 +72,7 @@ export default function CvIntake() {
   const loadJobs = useCallback(async () => {
     const { data, error: queryError } = await supabase
       .from('recruitment_cv_ingestion_jobs')
-      .select('id, original_filename, mime_type, file_size, status, error_message, created_at')
+      .select('id, original_filename, mime_type, file_size, status, error_message, candidate_id, extracted_data, created_at')
       .order('created_at', { ascending: false })
       .limit(50);
 
@@ -290,18 +292,94 @@ export default function CvIntake() {
           </div>
         ) : (
           <div className="divide-y divide-white/5">
-            {jobs.map((job) => (
-              <div key={job.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
-                <FileText size={17} className="shrink-0 text-cyan-400" />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs font-bold text-slate-200">{job.original_filename}</p>
-                  <p className="mt-1 text-[10px] text-slate-600">{formatBytes(job.file_size)} · {new Date(job.created_at).toLocaleString()}</p>
+            {jobs.map((job) => {
+              const extractedCandidate = job.extracted_data?.candidate;
+              const candidate = extractedCandidate && typeof extractedCandidate === 'object' && !Array.isArray(extractedCandidate)
+                ? extractedCandidate as Record<string, unknown>
+                : {};
+              const evidenceValue = job.extracted_data?.field_evidence;
+              const evidence = evidenceValue && typeof evidenceValue === 'object' && !Array.isArray(evidenceValue)
+                ? evidenceValue as Record<string, unknown>
+                : {};
+              const reviewValue = job.extracted_data?._review;
+              const review = reviewValue && typeof reviewValue === 'object' && !Array.isArray(reviewValue)
+                ? reviewValue as Record<string, unknown>
+                : {};
+              const reviewReasons = Array.isArray(review.reasons) ? review.reasons.filter((item): item is string => typeof item === 'string') : [];
+              const fields = [
+                ['Name', 'full_name'],
+                ['Current role', 'current_role'],
+                ['Target role', 'target_role'],
+                ['Experience', 'years_experience'],
+                ['Education', 'education'],
+                ['Last company', 'last_company'],
+                ['Skills', 'skills'],
+              ] as const;
+
+              return (
+                <div key={job.id} className="space-y-3 px-5 py-4">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <FileText size={17} className="shrink-0 text-cyan-400" />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold text-slate-200">{job.original_filename}</p>
+                      <p className="mt-1 text-[10px] text-slate-600">
+                        {formatBytes(job.file_size)} · {new Date(job.created_at).toLocaleString()}
+                        {job.candidate_id ? ` · Candidate ${job.candidate_id.slice(0, 8)}` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/15 bg-amber-500/5 px-2.5 py-1.5 text-[10px] font-bold text-amber-300">
+                      <Clock3 size={12} /> {statusLabel(job.status)}
+                    </div>
+                  </div>
+
+                  {(Object.keys(candidate).length > 0 || job.error_message) && (
+                    <details className="rounded-lg border border-white/5 bg-black/20 p-3">
+                      <summary className="cursor-pointer text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                        Review extracted data and evidence
+                      </summary>
+                      {job.error_message && (
+                        <p className="mt-3 rounded-md border border-amber-500/15 bg-amber-500/5 p-2 text-[10px] text-amber-300">
+                          {job.error_message}
+                        </p>
+                      )}
+                      {reviewReasons.length > 0 && (
+                        <p className="mt-2 text-[10px] text-amber-300">Review flags: {reviewReasons.join(' · ')}</p>
+                      )}
+                      <div className="mt-3 grid gap-3 md:grid-cols-2">
+                        {fields.map(([label, key]) => {
+                          const value = candidate[key];
+                          const displayValue = Array.isArray(value) ? value.join(', ') : value === null || value === undefined || value === '' ? '—' : String(value);
+                          const rawEvidence = evidence[key];
+                          const fieldEvidence = rawEvidence && typeof rawEvidence === 'object' && !Array.isArray(rawEvidence)
+                            ? rawEvidence as Record<string, unknown>
+                            : {};
+                          const sourceText = typeof fieldEvidence.source_text === 'string' ? fieldEvidence.source_text : '';
+                          const page = typeof fieldEvidence.page === 'number' ? ` · page ${fieldEvidence.page}` : '';
+                          const confidence = typeof fieldEvidence.confidence === 'number' ? ` · confidence ${Math.round(fieldEvidence.confidence * 100)}%` : '';
+
+                          return (
+                            <div key={key} className="min-w-0">
+                              <p className="text-[9px] font-black uppercase tracking-wider text-slate-500">{label}</p>
+                              <p className="mt-1 break-words text-xs text-slate-200">{displayValue}</p>
+                              {(sourceText || page || confidence) && (
+                                <p className="mt-1 break-words text-[10px] leading-relaxed text-slate-500">
+                                  Evidence: {sourceText || 'Source excerpt unavailable'}{page}{confidence}
+                                </p>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                      {typeof review.possible_duplicate_candidate_id === 'string' && (
+                        <p className="mt-3 text-[10px] text-amber-300">
+                          Possible duplicate candidate: {review.possible_duplicate_candidate_id}
+                        </p>
+                      )}
+                    </details>
+                  )}
                 </div>
-                <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/15 bg-amber-500/5 px-2.5 py-1.5 text-[10px] font-bold text-amber-300">
-                  <Clock3 size={12} /> {statusLabel(job.status)}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </GlassCard>
