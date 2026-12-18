@@ -275,14 +275,14 @@ export default function CallCenter() {
       const payload = {
         candidate_id: selectedCandidate.id,
         full_name: selectedCandidate.full_name,
-        phone: phoneOverride,
-        email: selectedCandidate.email || '—',
-        job_title: selectedCandidate.position_id || 'Unspecified',
+        phone: phoneOverride.trim() || null,
+        email: selectedCandidate.email || null,
+        job_title: selectedCandidate.target_role || 'Unspecified',
         status: selectedCandidate.status,
         source: "recruitment_hub",
         queued_at: new Date().toISOString(),
         notes: callNotes,
-        summary: selectedCandidate.summary || '—'
+        summary: selectedCandidate.summary || null
       };
 
       // 4. Insert
@@ -537,7 +537,7 @@ export default function CallCenter() {
                 {/* Contact Utilities Row */}
                 <div className="grid grid-cols-2 gap-3 shrink-0">
                   <a 
-                    href={`tel:${phoneOverride}`}
+                    href={phoneOverride.trim() ? `tel:${phoneOverride.trim()}` : undefined}
                     className="h-10 border border-white/5 bg-white/[0.02] hover:bg-cyan-600/10 hover:border-cyan-500/30 rounded-xl flex items-center justify-center gap-2 text-xs font-black text-slate-300 tracking-widest uppercase transition-all cursor-pointer"
                   >
                     <Phone size={14} className="text-cyan-400" /> Voice Call
