@@ -79,7 +79,7 @@ export default function Dashboard() {
   }, []);
 
   useEffect(() => {
-    void fetchStats();
+    void Promise.resolve().then(fetchStats);
   }, [fetchStats]);
 
   const statsConfig = [
