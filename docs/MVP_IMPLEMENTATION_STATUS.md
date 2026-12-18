@@ -74,6 +74,15 @@ The extraction callback and persistence migration are **not deployed/applied**. 
 - The pending tenant migration now uses separate unique indexes for submissions with and without a job, avoiding a sentinel-UUID collision. It also blocks tenant/candidate/job identity changes on existing jobs and submissions and excludes suspended organizations from candidate visibility.
 - CI passed lint, frontend build, CV contract tests, and Edge Function typechecking at current reviewed commit `6be2c497c4778371f1206c33b782ae186037e23c`. Recheck the PR Actions status whenever the branch receives further changes.
 
+## Company-scoped job catalog and retry controls — 2026-12-18
+
+- Jobs Catalog resolves available active workspaces through `get_my_recruitment_organizations()`.
+- Job queries and writes are scoped to the selected organization. Nexus platform admins are recognized separately from tenant roles; viewers can read but do not receive job create/pause controls.
+- A status update must return a row before the UI reports success; RLS-filtered no-op updates are surfaced as an error.
+- CV Intake supports redispatch of `uploaded` and `failed` jobs without re-uploading the original file.
+- The tenant migration requires explicit sharing consent for shared-pool submissions, blocks new jobs/submissions for suspended organizations, and omits suspended organizations from the active workspace RPC.
+- `docs/RECRUITMENT_TENANT_RLS_ACCEPTANCE_V1.md` records the synthetic tenant-isolation, consent, callback, idempotency, and UI acceptance plan.
+
 ## Existing Omega workflow — blocked from reuse
 
 The existing Omega n8n workflow `NEXUS CV Ingestion Pipeline` remains inactive. Its export has known integration problems:
