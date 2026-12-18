@@ -46,7 +46,10 @@ The counts are a dated implementation snapshot, not constants.
 - Uploads originals into the private `recruitment-media` bucket.
 - Writes one ingestion job row per uploaded file.
 - Shows the latest 50 intake jobs and their processing state.
-- Current status after upload is `uploaded`; this means the file is safely stored, **not** that its CV has been parsed.
+- Invokes the deployed `dispatch-cv-intake` Edge Function after each successful upload.
+- The Edge Function requires a valid user JWT and Nexus-owner authorization, then forwards only job metadata to the configured n8n webhook; the file remains in private Storage.
+- The dispatcher requires server-side secrets `N8N_CV_WEBHOOK_URL` and `N8N_CV_WEBHOOK_SECRET`. These must be configured in Supabase Edge Function secrets and matched by n8n Header Auth before jobs can move to `queued`.
+- If the parser webhook is not configured, the file remains `uploaded`; this means it is safely stored, **not** that its CV has been parsed.
 
 ## Parser and matching — not yet complete
 
@@ -73,6 +76,8 @@ Do not activate this workflow unchanged.
 ## Validation boundaries
 
 - Database migrations for security and the intake queue were applied and verified in the connected Supabase project.
+- Deployed `dispatch-cv-intake` as an active Edge Function with platform JWT verification enabled; it checks Nexus-owner authorization before dispatch.
+- The dispatcher has not been exercised with a real authenticated user because no user session was available in this execution environment.
 - No real CV was uploaded as part of implementation testing.
 - No n8n workflow was activated or changed.
 - A local frontend build could not be run from this environment because the GitHub repository could not be cloned; run `pnpm install --frozen-lockfile`, `pnpm build`, and `pnpm lint` in CI or the developer environment before merging.
