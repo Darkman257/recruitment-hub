@@ -92,6 +92,13 @@ The extraction callback and persistence migration are **not deployed/applied**. 
 - New pending migration: `20261218040000_candidate_profile_human_review.sql`. It depends on the multi-tenant and CV persistence migrations and is not applied in production.
 - Current reviewed code commit `a99af6962a6be44d6b61aae6785d86f8958f0c8b` passed Lint, Build, CV extraction contract tests, and Edge Function typechecking (Actions run `50396993098`).
 
+## Company submission and private CV review access — 2026-12-18
+
+- Candidate Matching now creates a company-specific `recruitment_candidate_submissions` row only when the candidate is approved, has valid sharing authorization for that company, and the signed-in user has a submission-capable role. The row stores the transparent keyword-overlap score and matched/missing terms as evidence.
+- Duplicate active candidate/job submissions are blocked by the database unique indexes and surfaced to the recruiter; rejected/withdrawn submissions may be resubmitted.
+- Added `get-candidate-cv-url` Edge Function source. It requires a valid JWT, active company membership (or Nexus-owner authorization), active organization, candidate sharing authorization, and an active submission. It returns a 120-second signed URL only from the private `recruitment-media` bucket. The function is not deployed.
+- CI now typechecks all three Edge Functions. Current reviewed commit `ffecb3306a17e79e8218e32e404598673b10ebcd` passed Lint, Build, CV extraction contract tests, and Edge Function typechecking (Actions run `50397732484`).
+
 ## Existing Omega workflow — blocked from reuse
 
 The existing Omega n8n workflow `NEXUS CV Ingestion Pipeline` remains inactive. Its export has known integration problems:
