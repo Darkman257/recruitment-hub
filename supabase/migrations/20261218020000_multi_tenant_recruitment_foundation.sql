@@ -101,13 +101,14 @@ create table if not exists public.recruitment_candidate_submissions (
     on delete restrict
 );
 
-create unique index if not exists recruitment_candidate_submissions_active_uidx
-  on public.recruitment_candidate_submissions (
-    organization_id,
-    candidate_id,
-    coalesce(job_position_id, '00000000-0000-0000-0000-000000000000'::uuid)
-  )
-  where status not in ('rejected', 'withdrawn');
+-- Separate NULL-job and concrete-job uniqueness; avoid sentinel UUID collisions.
+drop index if exists public.recruitment_candidate_submissions_active_uidx;
+create unique index if not exists recruitment_candidate_submissions_active_no_job_uidx
+  on public.recruitment_candidate_submissions (organization_id, candidate_id)
+  where job_position_id is null and status not in ('rejected', 'withdrawn');
+create unique index if not exists recruitment_candidate_submissions_active_job_uidx
+  on public.recruitment_candidate_submissions (organization_id, candidate_id, job_position_id)
+  where job_position_id is not null and status not in ('rejected', 'withdrawn');
 
 create index if not exists recruitment_candidate_submissions_org_status_idx
   on public.recruitment_candidate_submissions (organization_id, status, submitted_at desc);
@@ -328,17 +329,24 @@ using (
     pool_visibility = 'shared'
     and sharing_consent_status = 'consented'
     and exists (
-      select 1 from public.recruitment_organization_memberships m
-      where m.user_id = auth.uid() and m.status = 'active'
+      select 1
+      from public.recruitment_organization_memberships m
+      join public.recruitment_organizations o on o.id = m.organization_id
+      where m.user_id = auth.uid()
+        and m.status = 'active'
+        and o.status = 'active'
     )
   )
   or (
     pool_visibility = 'organization_only'
     and exists (
-      select 1 from public.recruitment_organization_memberships m
+      select 1
+      from public.recruitment_organization_memberships m
+      join public.recruitment_organizations o on o.id = m.organization_id
       where m.organization_id = pool_owner_organization_id
         and m.user_id = auth.uid()
         and m.status = 'active'
+        and o.status = 'active'
     )
   )
   or exists (
@@ -413,16 +421,54 @@ create policy recruitment_candidate_submissions_delete
 on public.recruitment_candidate_submissions for delete to authenticated
 using (private.has_recruitment_org_role(organization_id, array['owner', 'admin']));
 
+-- Tenant identity is immutable after creation. Membership in multiple organizations
+-- must not allow moving jobs or submissions across tenant boundaries.
+create or replace function private.guard_recruitment_tenant_identity()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  if tg_table_name = 'recruitment_job_positions' then
+    if new.organization_id is distinct from old.organization_id then
+      raise exception 'Job organization cannot be changed after creation'
+        using errcode = '42501';
+    end if;
+  elsif tg_table_name = 'recruitment_candidate_submissions' then
+    if new.organization_id is distinct from old.organization_id
+       or new.candidate_id is distinct from old.candidate_id
+       or new.job_position_id is distinct from old.job_position_id
+       or new.submitted_by is distinct from old.submitted_by
+       or new.submitted_at is distinct from old.submitted_at
+       or new.created_at is distinct from old.created_at then
+      raise exception 'Submission tenant and identity fields are immutable'
+        using errcode = '42501';
+    end if;
+  end if;
+  return new;
+end;
+$;
+
+drop trigger if exists recruitment_job_positions_guard_tenant on public.recruitment_job_positions;
+create trigger recruitment_job_positions_guard_tenant
+before update on public.recruitment_job_positions
+for each row execute function private.guard_recruitment_tenant_identity();
+
+drop trigger if exists recruitment_candidate_submissions_guard_tenant on public.recruitment_candidate_submissions;
+create trigger recruitment_candidate_submissions_guard_tenant
+before update on public.recruitment_candidate_submissions
+for each row execute function private.guard_recruitment_tenant_identity();
+
 create or replace function private.set_recruitment_updated_at()
 returns trigger
 language plpgsql
 set search_path = ''
-as $$
+as $
 begin
   new.updated_at := now();
   return new;
 end;
-$$;
+$;
 
 drop trigger if exists recruitment_organizations_set_updated_at on public.recruitment_organizations;
 create trigger recruitment_organizations_set_updated_at
