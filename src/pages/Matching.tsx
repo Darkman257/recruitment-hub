@@ -18,6 +18,12 @@ type Job = {
   status: string;
 };
 
+type EvidenceItem = {
+  source_text: string | null;
+  page: number | null;
+  confidence: number | null;
+};
+
 type Profile = {
   years_experience: number | null;
   skills: string[] | null;
@@ -27,6 +33,7 @@ type Profile = {
   last_company: string | null;
   ai_summary: string | null;
   review_status: 'pending' | 'needs_review' | 'approved';
+  field_evidence: Record<string, EvidenceItem> | null;
 };
 
 type Candidate = {
@@ -75,8 +82,8 @@ function calculateMatch(candidate: Candidate, requirements: string): MatchResult
   }
 
   const candidateText = [
-    candidate.full_name,
     candidate.summary ?? '',
+    profile.years_experience === null ? '' : String(profile.years_experience),
     profile.current_role ?? '',
     profile.target_role ?? '',
     profile.education ?? '',
@@ -135,7 +142,7 @@ export default function Matching() {
         .order('created_at', { ascending: false }),
       supabase
         .from('recruitment_candidates')
-        .select('id, full_name, phone, email, summary, pool_visibility, sharing_consent_status, pool_owner_organization_id, recruitment_profiles(years_experience, skills, education, current_role, target_role, last_company, ai_summary, review_status)')
+        .select('id, full_name, phone, email, summary, pool_visibility, sharing_consent_status, pool_owner_organization_id, recruitment_profiles(years_experience, skills, education, current_role, target_role, last_company, ai_summary, review_status, field_evidence)')
         .order('created_at', { ascending: false })
         .limit(250),
     ]);
@@ -209,7 +216,12 @@ export default function Matching() {
         </div>
         <button
           type="button"
-          onClick={() => organizationId && void loadWorkspace(organizationId)}
+          onClick={() => {
+            if (organizationId) {
+              setLoading(true);
+              void loadWorkspace(organizationId);
+            }
+          }}
           disabled={loading || !organizationId}
           className="flex h-9 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-bold text-slate-300 hover:bg-white/10 disabled:opacity-50"
         >
@@ -327,6 +339,29 @@ export default function Matching() {
                       Profile: {result.profile?.review_status ?? 'missing'}
                     </span>
                   </div>
+
+                  {result.profile?.field_evidence && Object.entries(result.profile.field_evidence)
+                    .filter(([, evidence]) => typeof evidence?.source_text === 'string' && evidence.source_text.trim())
+                    .slice(0, 3).length > 0 && (
+                    <div className="rounded-lg border border-white/5 bg-black/20 p-3">
+                      <p className="mb-2 text-[9px] font-black uppercase tracking-widest text-cyan-300">CV source evidence</p>
+                      <div className="space-y-2">
+                        {Object.entries(result.profile.field_evidence)
+                          .filter(([, evidence]) => typeof evidence?.source_text === 'string' && evidence.source_text.trim())
+                          .slice(0, 3)
+                          .map(([field, evidence]) => (
+                            <div key={field}>
+                              <p className="text-[9px] font-bold uppercase text-slate-500">{field.replaceAll('_', ' ')}</p>
+                              <p className="mt-0.5 text-[10px] leading-relaxed text-slate-300">{evidence.source_text}</p>
+                              <p className="mt-0.5 text-[9px] text-slate-600">
+                                {evidence.page ? `Page ${evidence.page}` : 'Page not recorded'}
+                                {typeof evidence.confidence === 'number' ? ` · ${Math.round(evidence.confidence * 100)}% confidence` : ''}
+                              </p>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="grid gap-3 md:grid-cols-2">
                     <div>
