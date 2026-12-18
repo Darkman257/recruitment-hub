@@ -349,12 +349,26 @@ using (
         and o.status = 'active'
     )
   )
-  or exists (
-    select 1
-    from public.recruitment_candidate_submissions s
-    where s.candidate_id = id
-      and s.status not in ('withdrawn')
-      and private.is_recruitment_org_member(s.organization_id)
+  or (
+    sharing_consent_status = 'consented'
+    and exists (
+      select 1
+      from public.recruitment_candidate_submissions s
+      where s.candidate_id = id
+        and s.status not in ('withdrawn')
+        and private.is_recruitment_org_member(s.organization_id)
+    )
+  )
+  or (
+    pool_visibility = 'organization_only'
+    and exists (
+      select 1
+      from public.recruitment_candidate_submissions s
+      where s.candidate_id = id
+        and s.organization_id = pool_owner_organization_id
+        and s.status not in ('withdrawn')
+        and private.is_recruitment_org_member(s.organization_id)
+    )
   )
 );
 
@@ -394,19 +408,16 @@ drop policy if exists recruitment_candidate_submissions_insert on public.recruit
 create policy recruitment_candidate_submissions_insert
 on public.recruitment_candidate_submissions for insert to authenticated
 with check (
-  public.is_nexus_owner()
-  or (
-    private.has_recruitment_org_role(organization_id, array['owner', 'admin', 'recruiter'])
-    and submitted_by = auth.uid()
-    and exists (
-      select 1
-      from public.recruitment_candidates c
-      where c.id = candidate_id
-        and (
-          (c.pool_visibility = 'shared' and c.sharing_consent_status = 'consented')
-          or (c.pool_visibility = 'organization_only' and c.pool_owner_organization_id = organization_id)
-        )
-    )
+  private.has_recruitment_org_role(organization_id, array['owner', 'admin', 'recruiter'])
+  and submitted_by = auth.uid()
+  and exists (
+    select 1
+    from public.recruitment_candidates c
+    where c.id = candidate_id
+      and (
+        (c.pool_visibility = 'shared' and c.sharing_consent_status = 'consented')
+        or (c.pool_visibility = 'organization_only' and c.pool_owner_organization_id = organization_id)
+      )
   )
 );
 
