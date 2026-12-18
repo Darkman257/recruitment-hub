@@ -126,6 +126,7 @@ export default function Matching() {
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [submissions, setSubmissions] = useState<ExistingSubmission[]>([]);
   const [submittingCandidateId, setSubmittingCandidateId] = useState<string | null>(null);
+  const [openingCvCandidateId, setOpeningCvCandidateId] = useState<string | null>(null);
   const [submissionNotice, setSubmissionNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -215,6 +216,30 @@ export default function Matching() {
   const selectedOrganization = organizations.find((organization) => organization.id === organizationId);
   const canSubmitCandidates = !!selectedOrganization
     && ['platform_admin', 'owner', 'admin', 'recruiter'].includes(selectedOrganization.role);
+
+  const openCandidateCv = async (candidateId: string) => {
+    if (!organizationId || openingCvCandidateId) return;
+    const previewWindow = window.open('about:blank', '_blank');
+    if (!previewWindow) {
+      setError('Allow pop-ups to open the private candidate CV.');
+      return;
+    }
+
+    setOpeningCvCandidateId(candidateId);
+    setError('');
+    const { data, error: viewerError } = await supabase.functions.invoke('get-candidate-cv-url', {
+      body: { candidate_id: candidateId, organization_id: organizationId },
+    });
+
+    if (viewerError || typeof data?.signed_url !== 'string') {
+      previewWindow.close();
+      setError(viewerError?.message ?? data?.error ?? 'Private CV access was denied.');
+    } else {
+      previewWindow.opener = null;
+      previewWindow.location.href = data.signed_url;
+    }
+    setOpeningCvCandidateId(null);
+  };
 
   const submitCandidate = async (result: MatchResult) => {
     if (!selectedJob || !result.profile || result.profile.review_status !== 'approved' || result.score === null || !canSubmitCandidates) return;
@@ -464,7 +489,17 @@ export default function Matching() {
                     && submission.job_position_id === selectedJob.id
                     && !['rejected', 'withdrawn'].includes(submission.status)
                   ) ? (
-                    <p className="text-[10px] font-bold text-cyan-300">Already submitted to this job.</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/5 pt-3">
+                      <p className="text-[10px] font-bold text-cyan-300">Already submitted to this job.</p>
+                      <button
+                        type="button"
+                        onClick={() => void openCandidateCv(result.candidate.id)}
+                        disabled={openingCvCandidateId !== null}
+                        className="flex h-8 items-center gap-1.5 rounded-lg border border-white/10 px-3 text-[10px] font-bold text-slate-300 hover:bg-white/5 disabled:opacity-40"
+                      >
+                        {openingCvCandidateId === result.candidate.id ? 'Opening CV...' : 'Open private CV'}
+                      </button>
+                    </div>
                   ) : (
                     <div className="flex justify-end border-t border-white/5 pt-3">
                       <button
