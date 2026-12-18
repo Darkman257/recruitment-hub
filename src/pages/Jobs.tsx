@@ -14,7 +14,6 @@ export default function Jobs() {
   const [form, setForm] = useState({ title: '', department: '', requirements: '' });
 
   const loadJobs = useCallback(async () => {
-    setLoading(true);
     const { data, error: queryError } = await supabase
       .from('recruitment_job_positions')
       .select('id, title, department, status, requirements, created_at')
@@ -117,7 +116,7 @@ export default function Jobs() {
       <GlassCard className="flex items-center gap-3 px-4 py-3">
         <Search size={15} className="text-slate-500" />
         <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by role, department, or requirement..." className="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-600" />
-        <button onClick={() => void loadJobs()} disabled={loading} className="text-slate-500 hover:text-white disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''} /></button>
+        <button onClick={() => { setLoading(true); void loadJobs(); }} disabled={loading} className="text-slate-500 hover:text-white disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''} /></button>
       </GlassCard>
 
       {error && <p role="alert" className="rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-xs text-red-300">{error}</p>}
