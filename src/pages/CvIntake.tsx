@@ -68,7 +68,6 @@ export default function CvIntake() {
   const totalSize = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files]);
 
   const loadJobs = useCallback(async () => {
-    setLoading(true);
     const { data, error: queryError } = await supabase
       .from('recruitment_cv_ingestion_jobs')
       .select('id, original_filename, mime_type, file_size, status, error_message, created_at')
@@ -193,7 +192,7 @@ export default function CvIntake() {
           </p>
         </div>
         <button
-          onClick={() => void loadJobs()}
+          onClick={() => { setLoading(true); void loadJobs(); }}
           disabled={loading}
           className="flex h-9 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-bold text-slate-300 hover:bg-white/10 disabled:opacity-50"
         >
