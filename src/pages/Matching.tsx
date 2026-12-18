@@ -80,6 +80,14 @@ function getProfile(candidate: Candidate): Profile | null {
   return relation;
 }
 
+function isCandidateEligibleForOrganization(candidate: Candidate, organizationId: string): boolean {
+  if (candidate.pool_visibility === 'shared') {
+    return candidate.sharing_consent_status === 'consented';
+  }
+  return candidate.pool_visibility === 'organization_only'
+    && candidate.pool_owner_organization_id === organizationId;
+}
+
 function calculateMatch(candidate: Candidate, requirements: string): MatchResult {
   const profile = getProfile(candidate);
   const required = tokenize(requirements);
@@ -210,7 +218,7 @@ export default function Matching() {
 
   const submitCandidate = async (result: MatchResult) => {
     if (!selectedJob || !result.profile || result.profile.review_status !== 'approved' || result.score === null || !canSubmitCandidates) return;
-    if (result.candidate.sharing_consent_status !== 'consented') return;
+    if (!isCandidateEligibleForOrganization(result.candidate, organizationId)) return;
 
     setSubmittingCandidateId(result.candidate.id);
     setSubmissionNotice('');
@@ -260,15 +268,9 @@ export default function Matching() {
       .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
   }, [candidates, search, selectedJob]);
 
-  const visibleResults = results.filter((result) => {
-    if (result.candidate.pool_visibility === 'shared') {
-      return result.candidate.sharing_consent_status === 'consented';
-    }
-    if (result.candidate.pool_visibility === 'organization_only') {
-      return result.candidate.pool_owner_organization_id === organizationId;
-    }
-    return false;
-  });
+  const visibleResults = results.filter((result) =>
+    isCandidateEligibleForOrganization(result.candidate, organizationId)
+  );
 
   return (
     <div className="space-y-6">
@@ -406,7 +408,7 @@ export default function Matching() {
 
                   <div className="flex flex-wrap gap-2 text-[10px]">
                     <span className="flex items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-slate-400">
-                      <ShieldCheck size={11} /> Consent eligible
+                      <ShieldCheck size={11} /> Sharing authorized
                     </span>
                     <span className={`rounded-md border px-2 py-1 ${result.profile?.review_status === 'approved' ? 'border-emerald-500/20 text-emerald-300' : 'border-amber-500/20 text-amber-300'}`}>
                       Profile: {result.profile?.review_status ?? 'missing'}
@@ -472,7 +474,7 @@ export default function Matching() {
                           !canSubmitCandidates
                           || result.profile?.review_status !== 'approved'
                           || result.score === null
-                          || result.candidate.sharing_consent_status !== 'consented'
+                          || !isCandidateEligibleForOrganization(result.candidate, organizationId)
                           || submittingCandidateId !== null
                         }
                         className="flex h-9 items-center gap-2 rounded-lg bg-cyan-600 px-4 text-[10px] font-black uppercase tracking-wider text-white hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-35"
