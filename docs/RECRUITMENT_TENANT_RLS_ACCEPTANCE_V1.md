@@ -1,15 +1,27 @@
 # Recruitment HUB — Tenant and CV Persistence Acceptance Plan
 
-Status: review-only. This plan is for a disposable Supabase development branch, never production.
+Status: local-only acceptance plan. Run only against the isolated Recruitment HUB database on this workstation. Never use a paid Supabase branch or production database.
+
+## Zero-cost local test harness
+
+- `supabase/config.jsonc` uses project id `recruitment-hub` and ports offset from the existing Omega local stack.
+- Local PostgreSQL container: `supabase_db_recruitment-hub`, mapped to port `54332`.
+- Verified database engine for this run: PostgreSQL 17.6.
+- `supabase/local/LOCAL_ONLY_bootstrap.sql` creates synthetic Auth/Storage compatibility tables, test identities, a local-only `is_nexus_owner()` stub, and the `service_role` grants observed in the local Supabase project. Never apply it to a hosted database.
+- `supabase/local/LOCAL_ONLY_post_schema.sql` reproduces the pre-existing RLS-enabled state of the Recruitment HUB base tables.
+- `recruitment_schema_v1.sql` supplies the legacy Recruitment HUB base tables before feature migrations.
+- `LOCAL_ONLY_acceptance.sql` and `LOCAL_ONLY_cv_intake_acceptance.sql` run synthetic assertions inside transactions and roll back their fixtures.
+- These tests validate PostgreSQL migrations, RLS policies, constraints, and database RPC behavior. They do not validate the real Supabase Auth/Storage APIs, Edge Runtime, n8n workflow, or the production `is_nexus_owner()` implementation.
 
 ## Required migration order
 
-1. Confirm the branch starts from the latest production migration state.
-2. Apply `20261218020000_multi_tenant_recruitment_foundation.sql`.
-3. Apply `20261218030000_cv_extraction_persistence_contract.sql`.
-4. Apply `20261218040000_candidate_profile_human_review.sql`.
-5. Run the checks below with synthetic users, organizations, candidates, and CV payloads only.
-6. Reset/delete the disposable branch after evidence is captured. Do not merge the database branch into production from this checklist.
+1. Confirm Docker Desktop is running and the Recruitment HUB database container is isolated from the existing Omega stack.
+2. Create a fresh local database named `recruitment_test` inside `supabase_db_recruitment-hub`.
+3. Apply `LOCAL_ONLY_bootstrap.sql` to that database.
+4. Apply `recruitment_schema_v1.sql`, then `LOCAL_ONLY_post_schema.sql`.
+5. Apply every file in `supabase/migrations/` in filename/timestamp order using `psql -v ON_ERROR_STOP=1`.
+6. Run `LOCAL_ONLY_acceptance.sql` and `LOCAL_ONLY_cv_intake_acceptance.sql`.
+7. Reset/drop only the local `recruitment_test` database after evidence is captured. Never stop, reset, or delete the Omega Ops local Supabase stack.
 
 ## Synthetic identities
 
@@ -94,12 +106,13 @@ Expected:
 
 ## Release gate
 
-Do not apply either pending migration to production, deploy the callback, deploy the updated dispatcher, or merge PR #1 until:
-- This plan passes in a disposable database branch.
+Do not apply migrations to production, deploy the callback, deploy the updated dispatcher, or merge PR #1 until:
+- This plan passes against the isolated local Recruitment HUB database.
 - Current-head CI passes.
 - n8n parser flow passes synthetic acceptance cases.
 - Supabase Security Advisor findings affecting recruitment are reviewed.
 - Omega approval and staff-activation behavior is rechecked end-to-end.
+- The pre-existing `public.is_nexus_owner()` helper in the connected local Omega database is SECURITY DEFINER and executable by `anon`; its authorization logic and grants require separate review before production. It was not modified in this work.
 
 ## Human profile review and consent assertions
 

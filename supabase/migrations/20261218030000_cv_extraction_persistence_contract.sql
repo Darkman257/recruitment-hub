@@ -6,7 +6,7 @@ alter table public.recruitment_candidates
   alter column phone drop not null;
 
 alter table public.recruitment_profiles
-  add column if not exists current_role text,
+  add column if not exists "current_role" text,
   add column if not exists target_role text,
   add column if not exists structured_data jsonb not null default '{}'::jsonb,
   add column if not exists field_evidence jsonb not null default '{}'::jsonb,
@@ -196,7 +196,7 @@ begin
     last_company,
     raw_text,
     ai_summary,
-    current_role,
+    "current_role",
     target_role,
     structured_data,
     field_evidence,
