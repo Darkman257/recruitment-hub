@@ -9,6 +9,7 @@ interface AuthGateProps {
 export function AuthGate({ children }: AuthGateProps) {
   const [session, setSession] = useState<Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session']>(null);
   const [loading, setLoading] = useState(true);
+  const [authorized, setAuthorized] = useState<boolean | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -32,6 +33,29 @@ export function AuthGate({ children }: AuthGateProps) {
     };
   }, []);
 
+  useEffect(() => {
+    if (!session) {
+      setAuthorized(null);
+      return;
+    }
+
+    let active = true;
+    setAuthorized(null);
+    supabase.rpc('is_nexus_owner').then(({ data, error: accessError }) => {
+      if (!active) return;
+      if (accessError) {
+        setError(accessError.message);
+        setAuthorized(false);
+        return;
+      }
+      setAuthorized(data === true);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [session]);
+
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setSubmitting(true);
@@ -53,7 +77,7 @@ export function AuthGate({ children }: AuthGateProps) {
     if (signOutError) setError(signOutError.message);
   };
 
-  if (loading) {
+  if (loading || (session && authorized === null)) {
     return <div className="min-h-screen bg-[#0A0A0A] flex items-center justify-center text-xs font-bold tracking-widest text-slate-500">VERIFYING ACCESS...</div>;
   }
 
@@ -83,6 +107,22 @@ export function AuthGate({ children }: AuthGateProps) {
             </button>
           </form>
           <p className="mt-5 text-[10px] leading-relaxed text-slate-500">Access is limited to provisioned Recruitment Hub accounts. New accounts must be created by the system administrator.</p>
+        </section>
+      </main>
+    );
+  }
+
+  if (session && authorized === false) {
+    return (
+      <main className="min-h-screen bg-[#0A0A0A] text-slate-200 flex items-center justify-center p-5">
+        <section className="w-full max-w-md rounded-2xl border border-red-500/20 bg-[#101214] p-8 text-center shadow-2xl">
+          <ShieldCheck size={28} className="mx-auto mb-4 text-red-400" />
+          <h1 className="text-lg font-black text-white">ACCESS RESTRICTED</h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">Your account is signed in, but it is not authorized for Recruitment Hub. Ask a Nexus administrator to grant access.</p>
+          {error && <p role="alert" className="mt-3 text-[10px] text-red-300">{error}</p>}
+          <button onClick={signOut} className="mt-6 inline-flex h-10 items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 text-xs font-bold text-slate-300 hover:bg-white/10">
+            <LogOut size={14} /> Sign out
+          </button>
         </section>
       </main>
     );
