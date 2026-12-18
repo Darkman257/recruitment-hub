@@ -48,7 +48,7 @@ export default function Candidates() {
 
   const filteredCandidates = candidates.filter(c => 
     c.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    c.phone.includes(searchTerm) ||
+    (c.phone ?? '').includes(searchTerm) ||
     (c.email && c.email.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 

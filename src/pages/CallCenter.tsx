@@ -183,7 +183,7 @@ export default function CallCenter() {
         status,
         call_status,
         notes: callNotes,
-        phone: phoneOverride,
+        phone: phoneOverride.trim() || null,
         updated_at: new Date().toISOString()
       };
 
@@ -241,8 +241,8 @@ export default function CallCenter() {
       return;
     }
 
-    if (!selectedCandidate.full_name || !phoneOverride) {
-      setQueueMessage({ type: 'error', text: 'Missing required data: Full Name and Phone are mandatory.' });
+    if (!selectedCandidate.full_name) {
+      setQueueMessage({ type: 'error', text: 'Missing required data: Full Name is mandatory. Phone can be added later.' });
       return;
     }
 
@@ -308,8 +308,8 @@ export default function CallCenter() {
     }
   };
 
-  const getWhatsAppLink = (phone: string, name: string) => {
-    if (!phone) return '#';
+  const getWhatsAppLink = (phone: string | null | undefined, name: string) => {
+    if (!phone?.trim()) return '';
     // Clean and format Egyptian number
     let cleanNum = phone.replace(/\D/g, '');
     if (cleanNum.endsWith('.0')) cleanNum = cleanNum.substring(0, cleanNum.length - 2);
@@ -528,7 +528,7 @@ export default function CallCenter() {
                     <Phone size={14} className="text-cyan-400" /> Voice Call
                   </a>
                   <a 
-                    href={getWhatsAppLink(phoneOverride, selectedCandidate.full_name)}
+                    href={getWhatsAppLink(phoneOverride, selectedCandidate.full_name) || undefined}
                     target="_blank"
                     rel="noreferrer"
                     className="h-10 bg-emerald-600/10 hover:bg-emerald-600 border border-emerald-500/20 text-emerald-400 hover:text-white rounded-xl flex items-center justify-center gap-2 text-xs font-black tracking-widest uppercase transition-all"

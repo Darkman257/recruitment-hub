@@ -1,29 +1,14 @@
-import { GlassCard } from '@/components/ui/GlassCard';
-import { FileCheck2, ShieldAlert } from 'lucide-react';
-
-export default function OnboardingQueue() {
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-xl font-black tracking-tight text-white">OMEGA ONBOARDING BRIDGE</h2>
-        <p className="text-xs text-slate-400 uppercase tracking-widest">Staging container for candidates pending final system approval</p>
-      </div>
-
-      <div className="p-4 bg-amber-500/5 border border-amber-500/10 rounded-2xl flex items-start gap-3 max-w-2xl">
-        <ShieldAlert size={16} className="text-amber-400 shrink-0 mt-0.5" />
-        <div>
-          <h4 className="text-xs font-black text-amber-400 uppercase tracking-wide">Air-Gapped Handshake Protection Active</h4>
-          <p className="text-[10px] text-slate-400 mt-0.5 leading-relaxed">Candidates listed below are validated by Sally but WILL NOT enter Omega staff tables until authorized manually via the Omega Dashboard approval controller.</p>
-        </div>
-      </div>
-
-      <GlassCard className="min-h-[300px] flex flex-col items-center justify-center text-center">
-        <div className="h-12 w-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400 mb-4">
-          <FileCheck2 size={20} />
-        </div>
-        <h3 className="text-sm font-black uppercase text-white tracking-wider">Bridge Container Empty</h3>
-        <p className="text-xs text-slate-500 mt-2 max-w-xs">No accepted candidates queued for Omega enrollment. Successfully approved candidates will show up here automatically.</p>
-      </GlassCard>
-    </div>
-  );
+import {useCallback,useEffect,useState} from 'react';
+import {GlassCard} from '@/components/ui/GlassCard';
+import {RefreshCw,ShieldAlert,FileCheck2,Clock3,AlertCircle} from 'lucide-react';
+import {supabase} from '@/lib/supabase';
+type Row={id:string;candidate_id:string;mapped_payload:Record<string,unknown>|null;onboarding_status?:string|null;is_approved?:boolean|null;created_at?:string|null;omega_staff_id?:string|null};
+const show=(v:unknown)=>v===null||v===undefined||v===''?'—':String(v);
+export default function OnboardingQueue(){const[rows,setRows]=useState<Row[]>([]);const[loading,setLoading]=useState(true);const[error,setError]=useState('');
+ const load=useCallback(async()=>{setLoading(true);setError('');const{data,error:e}=await supabase.from('recruitment_onboarding_queue').select('*').order('created_at',{ascending:false}).limit(100);if(e)setError(e.message);else setRows((data??[]) as Row[]);setLoading(false);},[]);useEffect(()=>{void load();},[load]);
+ return <div className="space-y-6"><div className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[.18em] text-cyan-400">Controlled integration</p><h1 className="mt-2 text-2xl font-bold text-white">Omega handoff</h1><p className="mt-1 text-sm text-slate-500">Staged candidate records awaiting Omega review.</p></div><button onClick={()=>void load()} disabled={loading} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-4 py-2.5 text-xs text-slate-300"><RefreshCw size={14} className={loading?'animate-spin':''}/>Refresh</button></div>
+ <div className="flex gap-3 rounded-xl border border-amber-500/15 bg-amber-500/5 p-4"><ShieldAlert size={18} className="mt-0.5 shrink-0 text-amber-300"/><p className="text-xs leading-relaxed text-amber-100/80">This is a staging queue only. Final validation, approval and staff activation remain inside Omega.</p></div>
+ {error&&<div role="alert" className="flex gap-2 rounded-xl border border-red-500/20 bg-red-500/5 p-3 text-xs text-red-300"><AlertCircle size={15}/>{error}</div>}
+ <GlassCard className="overflow-hidden p-0"><div className="flex items-center justify-between border-b border-white/5 px-5 py-4"><div><h2 className="text-sm font-semibold text-white">Handoff records</h2><p className="mt-1 text-[11px] text-slate-500">Latest 100 records</p></div><span className="rounded-lg bg-white/5 px-3 py-1 text-xs text-slate-400">{rows.length} records</span></div>
+ {loading?<div className="p-10 text-center text-xs text-slate-500">Loading…</div>:rows.length===0?<div className="flex flex-col items-center p-12 text-center"><FileCheck2 size={28} className="text-slate-600"/><p className="mt-3 text-sm font-semibold text-slate-300">No handoff records</p><p className="mt-1 text-xs text-slate-500">Accepted candidates appear here after an authorized handoff.</p></div>:<div className="divide-y divide-white/5">{rows.map(row=>{const p=row.mapped_payload??{};return <div key={row.id} className="grid gap-3 p-5 md:grid-cols-[1fr_auto]"><div className="min-w-0"><p className="font-semibold text-white">{show(p.full_name)}</p><p className="mt-1 text-xs text-slate-400">{show(p.job_title)} · {show(p.phone)}</p><p className="mt-2 text-[11px] text-slate-500">Candidate ID: {row.candidate_id}</p><p className="mt-1 text-[11px] text-slate-500">Created: {row.created_at?new Date(row.created_at).toLocaleString():'—'}</p></div><span className="inline-flex h-fit items-center gap-1 rounded-lg border border-amber-500/20 bg-amber-500/5 px-2.5 py-1.5 text-[11px] text-amber-200"><Clock3 size={12}/>{show(row.onboarding_status??(row.is_approved?'Approved':'Pending review'))}</span></div>})}</div>}</GlassCard></div>;
 }
