@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { Users, Search, UserPlus, Database, RefreshCw, Phone, FileSpreadsheet } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
@@ -16,9 +16,8 @@ export default function Candidates() {
     return url && key && !url.includes('your-supabase') && !url.includes('placeholder');
   };
 
-  const fetchCandidates = async () => {
+  const fetchCandidates = useCallback(async () => {
     try {
-      setLoading(true);
       if (!checkSupabaseConfig()) {
         setIsDbReady(false);
         return;
@@ -36,16 +35,16 @@ export default function Candidates() {
 
       setIsDbReady(true);
       setCandidates(data || []);
-    } catch (err) {
+    } catch {
       setIsDbReady(false);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchCandidates();
-  }, []);
+    void fetchCandidates();
+  }, [fetchCandidates]);
 
   const filteredCandidates = candidates.filter(c => 
     c.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -93,8 +92,8 @@ export default function Candidates() {
       setCandidates(prev => [data as Candidate, ...prev]);
       setIsModalOpen(false);
       setForm({ full_name: '', phone: '', email: '', source: 'DIRECT ENTRY' });
-    } catch (err: any) {
-      alert(`Registration Failed: ${err.message}`);
+    } catch (err: unknown) {
+      alert(`Registration Failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsRegistering(false);
     }
@@ -212,7 +211,7 @@ export default function Candidates() {
             Centralized Ledger is decoupled from backend vectors. Supply active `.env` Supabase credentials to synchronize candidates.
           </p>
           <button 
-            onClick={fetchCandidates}
+            onClick={() => { setLoading(true); void fetchCandidates(); }}
             className="mt-8 h-9 px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-black uppercase tracking-widest text-slate-300 flex items-center gap-2 transition-all"
           >
             <RefreshCw size={12} /> Synchronize Registry
