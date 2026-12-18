@@ -7,8 +7,9 @@ Status: review-only. This plan is for a disposable Supabase development branch, 
 1. Confirm the branch starts from the latest production migration state.
 2. Apply `20261218020000_multi_tenant_recruitment_foundation.sql`.
 3. Apply `20261218030000_cv_extraction_persistence_contract.sql`.
-4. Run the checks below with synthetic users, organizations, candidates, and CV payloads only.
-5. Reset/delete the disposable branch after evidence is captured. Do not merge the database branch into production from this checklist.
+4. Apply `20261218040000_candidate_profile_human_review.sql`.
+5. Run the checks below with synthetic users, organizations, candidates, and CV payloads only.
+6. Reset/delete the disposable branch after evidence is captured. Do not merge the database branch into production from this checklist.
 
 ## Synthetic identities
 
