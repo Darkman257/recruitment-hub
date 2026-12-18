@@ -51,33 +51,46 @@ The counts are a dated implementation snapshot, not constants.
 - The dispatcher requires server-side secrets `N8N_CV_WEBHOOK_URL` and `N8N_CV_WEBHOOK_SECRET`. These must be configured in Supabase Edge Function secrets and matched by n8n Header Auth before jobs can move to `queued`.
 - If the parser webhook is not configured, the file remains `uploaded`; this means it is safely stored, **not** that its CV has been parsed.
 
-## Parser and matching — not yet complete
+## Parser implementation — feature branch only
 
-The existing Omega n8n workflow `NEXUS CV Ingestion Pipeline` is inactive. Its current export has known integration problems:
+The parser callback and persistence contract have now been implemented on `feat/recruitment-mvp-foundation`:
+
+- `supabase/migrations/20261218030000_cv_extraction_persistence_contract.sql` allows a missing phone number, adds structured profile fields and field-level evidence, records private Storage object paths, and adds a transactional/idempotent persistence RPC restricted to `service_role`.
+- `supabase/functions/complete-cv-intake/index.ts` is a machine-to-machine callback for `processing`, `completed`, and `failed` events. It validates a shared secret, validates and bounds the extraction payload, and calls the persistence RPC.
+- `supabase/functions/_shared/cvExtractionContract.ts` validates field values, evidence, and confidence. Low-confidence, missing-evidence, invalid, and incomplete records are sent to human review.
+- `supabase/functions/dispatch-cv-intake/index.ts` now generates a five-minute signed URL for the exact private CV object and sends that URL to n8n. It does not send a Storage service credential.
+- `docs/CV_PARSER_N8N_CONTRACT_V1.md` defines the n8n node sequence, callback payloads, secret names, and synthetic acceptance tests.
+- Deno tests cover missing phone, missing name, missing evidence, low confidence, and invalid email.
+
+The extraction callback and persistence migration are **not deployed/applied**. The dispatcher source update is also **not yet deployed**; the currently deployed function remains the previous version until the integration is configured and the new version is explicitly deployed.
+
+## Existing Omega workflow — blocked from reuse
+
+The existing Omega n8n workflow `NEXUS CV Ingestion Pipeline` remains inactive. Its export has known integration problems:
 
 - The Extract From File node is configured as `jsonToBinary`, which converts JSON to binary; it is not the PDF extraction operation.
-- The workflow writes legacy fields such as `location`, `predicted_title`, `extracted_metrics`, and `cv_raw_text`, while the live `applicants` table and Omega page use a different field contract.
-- The workflow writes directly to `applicants`, bypassing the Recruitment HUB central candidate register.
+- It writes legacy fields and directly inserts into Omega's `applicants` table instead of Recruitment HUB's central candidate register.
 - Telegram notification references the Telegram trigger even when the webhook trigger is the execution path.
-- The workflow export is inactive and contains no verified live credentials.
+- It has no verified live credentials.
 
-Do not activate this workflow unchanged.
+Do not activate this workflow unchanged. PowerShield's public repository also contained exposed credentials; rotate those credentials and remove them from Git history before reusing any PowerShield workflow or credential.
 
-## Next implementation steps
+## Next execution steps
 
-1. Rework the ingestion workflow to consume `recruitment_cv_ingestion_jobs` IDs and private storage paths; retrieve file bytes server-side using a service credential, never from the browser.
-2. Extract PDF/Word/image text; use OCR only when text extraction is empty or insufficient.
-3. Parse to a validated JSON contract with nulls for missing values, source evidence, and confidence per field.
-4. Upsert `recruitment_candidates` + `recruitment_profiles`; link the intake job to the candidate and mark the job `parsed` or `needs_review`.
-5. Build filters and natural-language matching against this central pool.
-6. Add internet sourcing as a separate search source, deduplicating results before candidate creation.
-7. Preserve the existing Omega approval and staff-activation path. Model each company handoff as a separate submission so one candidate can be referred to multiple companies.
+1. Finish CI for Deno tests and Edge Function typechecking.
+2. Review the SQL migration against a disposable Supabase branch or local database; do not apply it to production yet.
+3. Configure the n8n webhook URL and a new random shared secret in Supabase Function Secrets and n8n Header Auth.
+4. Build the n8n workflow using a real PDF/DOCX text extractor and OCR fallback; select the LLM/OCR provider and credential in the n8n environment, never in Git.
+5. Deploy the callback with platform JWT verification disabled and its in-function shared-secret check enabled; deploy the updated dispatcher with JWT verification enabled.
+6. Run synthetic acceptance cases before any real CV upload.
+7. Build hybrid candidate search and job matching after extraction quality is measured.
+8. Preserve the Omega approval and staff-activation path. Do not create Omega applicants or activate staff directly from parsing.
 
 ## Validation boundaries
 
-- Database migrations for security and the intake queue were applied and verified in the connected Supabase project.
-- Deployed `dispatch-cv-intake` as an active Edge Function with platform JWT verification enabled; it checks Nexus-owner authorization before dispatch.
-- The dispatcher has not been exercised with a real authenticated user because no user session was available in this execution environment.
-- No real CV was uploaded as part of implementation testing.
+- Existing production migrations for recruitment security and CV intake are applied; the Multi-Tenant and CV extraction persistence migrations are not applied.
+- Production currently has 65 `recruitment_candidates`, 95 `applicants`, 1 job position, 1 onboarding queue row, and no recruitment profiles/documents/CV ingestion jobs at the time of the latest read.
+- Existing deployed `dispatch-cv-intake` is active with platform JWT verification enabled.
+- No real CV was uploaded or processed.
 - No n8n workflow was activated or changed.
-- A local frontend build could not be run from this environment because the GitHub repository could not be cloned; run `pnpm install --frozen-lockfile`, `pnpm build`, and `pnpm lint` in CI or the developer environment before merging.
+- The feature branch PR remains open as Draft and unmerged.
