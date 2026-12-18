@@ -209,14 +209,17 @@ as $$
       'platform_admin'
     ) as role
   from public.recruitment_organizations o
-  where coalesce(public.is_nexus_owner(), false)
-     or exists (
-       select 1
-       from public.recruitment_organization_memberships m
-       where m.organization_id = o.id
-         and m.user_id = auth.uid()
-         and m.status = 'active'
-     )
+  where o.status = 'active'
+    and (
+      coalesce(public.is_nexus_owner(), false)
+      or exists (
+        select 1
+        from public.recruitment_organization_memberships m
+        where m.organization_id = o.id
+          and m.user_id = auth.uid()
+          and m.status = 'active'
+      )
+    )
   order by o.name;
 $$;
 
@@ -298,7 +301,13 @@ using (private.is_recruitment_org_member(organization_id));
 drop policy if exists recruitment_job_positions_insert_tenant on public.recruitment_job_positions;
 create policy recruitment_job_positions_insert_tenant
 on public.recruitment_job_positions for insert to authenticated
-with check (private.has_recruitment_org_role(organization_id, array['owner', 'admin', 'recruiter']));
+with check (
+  exists (
+    select 1 from public.recruitment_organizations o
+    where o.id = organization_id and o.status = 'active'
+  )
+  and private.has_recruitment_org_role(organization_id, array['owner', 'admin', 'recruiter'])
+);
 
 drop policy if exists recruitment_job_positions_update_tenant on public.recruitment_job_positions;
 create policy recruitment_job_positions_update_tenant
@@ -408,7 +417,11 @@ drop policy if exists recruitment_candidate_submissions_insert on public.recruit
 create policy recruitment_candidate_submissions_insert
 on public.recruitment_candidate_submissions for insert to authenticated
 with check (
-  private.has_recruitment_org_role(organization_id, array['owner', 'admin', 'recruiter'])
+  exists (
+    select 1 from public.recruitment_organizations o
+    where o.id = organization_id and o.status = 'active'
+  )
+  and private.has_recruitment_org_role(organization_id, array['owner', 'admin', 'recruiter'])
   and submitted_by = auth.uid()
   and exists (
     select 1
