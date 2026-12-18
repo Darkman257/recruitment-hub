@@ -20,6 +20,7 @@ type IntakeJob = {
   original_filename: string;
   mime_type: string;
   file_size: number;
+  storage_path: string;
   status: 'uploaded' | 'queued' | 'processing' | 'parsed' | 'needs_review' | 'failed';
   error_message: string | null;
   candidate_id: string | null;
@@ -64,6 +65,8 @@ export default function CvIntake() {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [retryingJobId, setRetryingJobId] = useState<string | null>(null);
+  const [openingJobId, setOpeningJobId] = useState<string | null>(null);
+  const [reviewingJobId, setReviewingJobId] = useState<string | null>(null);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -73,7 +76,7 @@ export default function CvIntake() {
   const loadJobs = useCallback(async () => {
     const { data, error: queryError } = await supabase
       .from('recruitment_cv_ingestion_jobs')
-      .select('id, original_filename, mime_type, file_size, status, error_message, candidate_id, extracted_data, created_at')
+      .select('id, original_filename, mime_type, file_size, storage_path, status, error_message, candidate_id, extracted_data, created_at')
       .order('created_at', { ascending: false })
       .limit(50);
 
@@ -85,6 +88,52 @@ export default function CvIntake() {
   useEffect(() => {
     void Promise.resolve().then(loadJobs);
   }, [loadJobs]);
+
+  const openSourceCv = async (job: IntakeJob) => {
+    if (openingJobId) return;
+    const previewWindow = window.open('about:blank', '_blank');
+    if (!previewWindow) {
+      setError('Allow pop-ups to open the private source CV.');
+      return;
+    }
+
+    setOpeningJobId(job.id);
+    setError('');
+    const { data, error: signedUrlError } = await supabase.storage
+      .from(BUCKET)
+      .createSignedUrl(job.storage_path, 120);
+
+    if (signedUrlError || !data?.signedUrl) {
+      previewWindow.close();
+      setError(`Could not open ${job.original_filename}: ${signedUrlError?.message ?? 'Private URL unavailable'}`);
+    } else {
+      previewWindow.opener = null;
+      previewWindow.location.href = data.signedUrl;
+    }
+    setOpeningJobId(null);
+  };
+
+  const approveProfile = async (job: IntakeJob) => {
+    if (!job.candidate_id || reviewingJobId) return;
+    setReviewingJobId(job.id);
+    setError('');
+    setNotice('');
+
+    const { error: reviewError } = await supabase.rpc('review_recruitment_candidate_profile', {
+      p_candidate_id: job.candidate_id,
+      p_decision: 'approved',
+      p_review_notes: 'Reviewed by Nexus owner in CV Intake.',
+    });
+
+    if (reviewError) {
+      setError(`Could not approve profile for ${job.original_filename}: ${reviewError.message}`);
+    } else {
+      setNotice(`Candidate profile approved for matching: ${job.original_filename}`);
+    }
+
+    await loadJobs();
+    setReviewingJobId(null);
+  };
 
   const retryDispatch = async (job: IntakeJob) => {
     if (retryingJobId || !['uploaded', 'failed'].includes(job.status)) return;
@@ -352,6 +401,29 @@ export default function CvIntake() {
                       <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/15 bg-amber-500/5 px-2.5 py-1.5 text-[10px] font-bold text-amber-300">
                         <Clock3 size={12} /> {statusLabel(job.status)}
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => void openSourceCv(job)}
+                        disabled={openingJobId !== null}
+                        className="flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[10px] font-bold text-slate-300 hover:bg-white/5 disabled:opacity-40"
+                      >
+                        <FileText size={11} /> {openingJobId === job.id ? 'Opening...' : 'Open source CV'}
+                      </button>
+                      {job.candidate_id && review.profile_review_status !== 'approved' && (
+                        <button
+                          type="button"
+                          onClick={() => void approveProfile(job)}
+                          disabled={reviewingJobId !== null}
+                          className="flex items-center gap-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 text-[10px] font-bold text-emerald-300 hover:bg-emerald-500/10 disabled:opacity-40"
+                        >
+                          <CheckCircle2 size={11} /> {reviewingJobId === job.id ? 'Approving...' : 'Approve for matching'}
+                        </button>
+                      )}
+                      {review.profile_review_status === 'approved' && (
+                        <span className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1.5 text-[10px] font-bold text-emerald-300">
+                          Profile approved
+                        </span>
+                      )}
                       {['uploaded', 'failed'].includes(job.status) && (
                         <button
                           type="button"
@@ -378,6 +450,16 @@ export default function CvIntake() {
                       )}
                       {reviewReasons.length > 0 && (
                         <p className="mt-2 text-[10px] text-amber-300">Review flags: {reviewReasons.join(' · ')}</p>
+                      )}
+                      {!job.candidate_id && (
+                        <p className="mt-2 text-[10px] text-amber-300">
+                          No candidate record was created. Missing name or possible duplicate requires manual resolution before matching.
+                        </p>
+                      )}
+                      {job.candidate_id && review.profile_review_status !== 'approved' && (
+                        <p className="mt-2 text-[10px] text-slate-500">
+                          Open the original CV and verify the extracted values and evidence before approving this profile for matching.
+                        </p>
                       )}
                       <div className="mt-3 grid gap-3 md:grid-cols-2">
                         {fields.map(([label, key]) => {
