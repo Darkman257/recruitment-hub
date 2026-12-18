@@ -3,19 +3,27 @@ import type { ComplianceGuardResult, ActionMode, RiskLevel } from './complianceT
 /**
  * Evaluates recruitment actions based on Egyptian Compliance Guardrails.
  */
-export const evaluateRecruitmentAction = (actionType: string, payload?: any): ComplianceGuardResult => {
+type UnknownRecord = Record<string, unknown>;
+
+function asRecord(value: unknown): UnknownRecord {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as UnknownRecord : {};
+}
+
+export const evaluateRecruitmentAction = (actionType: string, payload?: unknown): ComplianceGuardResult => {
   switch (actionType) {
     case 'VIEW_CANDIDATE':
       return { allowed: true, mode: 'read_only', riskLevel: 'low' };
     
-    case 'WHATSAPP_OUTREACH':
-      const hasSalaryInfo = payload?.message?.match(/salary|مرتب|عرض|offer/i);
+    case 'WHATSAPP_OUTREACH': {
+      const message = asRecord(payload).message;
+      const hasSalaryInfo = typeof message === 'string' && /salary|مرتب|عرض|offer/i.test(message);
       return { 
         allowed: true, 
         mode: hasSalaryInfo ? 'requires_review' : 'read_only', 
         riskLevel: hasSalaryInfo ? 'medium' : 'low',
         message: hasSalaryInfo ? "Message contains financial terms. Review recommended." : undefined
       };
+    }
 
     case 'GENERATE_OFFER':
       return { 
@@ -46,9 +54,10 @@ export const evaluateRecruitmentAction = (actionType: string, payload?: any): Co
   }
 };
 
-export const classifyCandidateDataRisk = (payload: any): RiskLevel => {
-  if (payload?.national_id || payload?.salary_expectation) return 'high';
-  if (payload?.phone || payload?.email) return 'medium';
+export const classifyCandidateDataRisk = (payload: unknown): RiskLevel => {
+  const data = asRecord(payload);
+  if (data.national_id || data.salary_expectation) return 'high';
+  if (data.phone || data.email) return 'medium';
   return 'low';
 };
 
