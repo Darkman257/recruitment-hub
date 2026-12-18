@@ -27,7 +27,7 @@ begin
       using errcode = '42501';
   end if;
 
-  if p_decision not in ('approved', 'needs_review') then
+  if p_decision is null or p_decision not in ('approved', 'needs_review') then
     raise exception 'Unsupported profile review decision'
       using errcode = '22023';
   end if;
