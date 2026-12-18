@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'wouter';
 import { 
-  LayoutDashboard, Users, FileCheck2, Settings, 
+  LayoutDashboard, Users, FileCheck2, Settings, UploadCloud, 
   ShieldCheck, Briefcase, PhoneCall
 } from 'lucide-react';
 
@@ -10,6 +10,7 @@ export function Sidebar() {
   const items = [
     { name: 'Dashboard', path: '/', icon: LayoutDashboard },
     { name: 'Candidates', path: '/candidates', icon: Users },
+    { name: 'CV Intake', path: '/cv-intake', icon: UploadCloud },
     { name: 'Call Center', path: '/call-center', icon: PhoneCall },
     { name: 'Jobs Catalog', path: '/jobs', icon: Briefcase },
     { name: 'Onboarding Bridge', path: '/bridge', icon: FileCheck2 },
