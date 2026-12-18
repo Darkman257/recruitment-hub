@@ -66,7 +66,7 @@ export default function Jobs() {
   }, [loadJobs, selectedOrganizationId]);
 
   const canManageJobs = organizations.some((organization) =>
-    organization.id === selectedOrganizationId && ['owner', 'admin', 'recruiter'].includes(organization.role)
+    organization.id === selectedOrganizationId && ['platform_admin', 'owner', 'admin', 'recruiter'].includes(organization.role)
   );
 
   const filteredJobs = useMemo(() => {
