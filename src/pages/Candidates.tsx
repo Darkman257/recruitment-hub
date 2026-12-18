@@ -72,7 +72,7 @@ export default function Candidates() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.full_name || !form.phone) return;
+    if (!form.full_name.trim()) return;
 
     try {
       setIsRegistering(true);
@@ -80,6 +80,7 @@ export default function Candidates() {
         .from('recruitment_candidates')
         .insert([{
           ...form,
+          phone: form.phone.trim() || null,
           status: 'screening',
           call_status: 'pending',
           screening_score: 0
@@ -237,7 +238,7 @@ export default function Candidates() {
                     <tr>
                       <th className="px-6 py-4">Candidate Name</th>
                       <th className="px-6 py-4">Contact Mobile</th>
-                      <th className="px-6 py-4">Job Category</th>
+                      <th className="px-6 py-4">Source</th>
                       <th className="px-6 py-4">Status Node</th>
                       <th className="px-6 py-4 text-right">Score</th>
                     </tr>
