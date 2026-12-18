@@ -1,0 +1,291 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle, CheckCircle2, Clock3, FileText, RefreshCw, ShieldCheck, UploadCloud,
+} from 'lucide-react';
+import { GlassCard } from '@/components/ui/GlassCard';
+import { supabase } from '@/lib/supabase';
+
+const BUCKET = 'recruitment-media';
+const MAX_FILE_SIZE = 15 * 1024 * 1024;
+const ACCEPTED_MIME_TYPES = new Set([
+  'application/pdf',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'image/jpeg',
+  'image/png',
+]);
+
+type IntakeJob = {
+  id: string;
+  original_filename: string;
+  mime_type: string;
+  file_size: number;
+  status: 'uploaded' | 'queued' | 'processing' | 'parsed' | 'needs_review' | 'failed';
+  error_message: string | null;
+  created_at: string;
+};
+
+function resolveMimeType(file: File): string | null {
+  if (ACCEPTED_MIME_TYPES.has(file.type)) return file.type;
+  const extension = file.name.split('.').pop()?.toLowerCase();
+  const byExtension: Record<string, string> = {
+    pdf: 'application/pdf',
+    doc: 'application/msword',
+    docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+  };
+  return extension ? byExtension[extension] ?? null : null;
+}
+
+function formatBytes(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function statusLabel(status: IntakeJob['status']): string {
+  const labels: Record<IntakeJob['status'], string> = {
+    uploaded: 'مرفوع - بانتظار الاستخراج',
+    queued: 'في قائمة المعالجة',
+    processing: 'جاري تحليل السيرة',
+    parsed: 'تم استخراج البيانات',
+    needs_review: 'يحتاج مراجعة',
+    failed: 'فشل التحليل',
+  };
+  return labels[status];
+}
+
+export default function CvIntake() {
+  const [files, setFiles] = useState<File[]>([]);
+  const [jobs, setJobs] = useState<IntakeJob[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const totalSize = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files]);
+
+  const loadJobs = useCallback(async () => {
+    setLoading(true);
+    const { data, error: queryError } = await supabase
+      .from('recruitment_cv_ingestion_jobs')
+      .select('id, original_filename, mime_type, file_size, status, error_message, created_at')
+      .order('created_at', { ascending: false })
+      .limit(50);
+
+    if (queryError) setError(queryError.message);
+    else setJobs((data ?? []) as IntakeJob[]);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void loadJobs();
+  }, [loadJobs]);
+
+  const addFiles = (incoming: FileList | File[]) => {
+    const next = Array.from(incoming);
+    setError('');
+    setNotice('');
+    setFiles((current) => {
+      const existing = new Set(current.map((file) => `${file.name}:${file.size}:${file.lastModified}`));
+      return [...current, ...next.filter((file) => !existing.has(`${file.name}:${file.size}:${file.lastModified}`))];
+    });
+  };
+
+  const uploadFiles = async () => {
+    if (!files.length || uploading) return;
+    setError('');
+    setNotice('');
+
+    const invalid = files.filter((file) => !resolveMimeType(file) || file.size <= 0 || file.size > MAX_FILE_SIZE);
+    if (invalid.length) {
+      setError(`ملفات غير مقبولة: ${invalid.map((file) => file.name).join('، ')}. المسموح PDF / DOC / DOCX / JPG / PNG بحد أقصى 15MB للملف.`);
+      return;
+    }
+
+    setUploading(true);
+    setProgress({ done: 0, total: files.length });
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) {
+      setError(userError?.message ?? 'جلسة الدخول غير صالحة. سجل الدخول مرة أخرى.');
+      setUploading(false);
+      return;
+    }
+
+    const failed: string[] = [];
+    let uploadedCount = 0;
+
+    for (const file of files) {
+      const mimeType = resolveMimeType(file);
+      if (!mimeType) continue;
+
+      const safeName = file.name.trim().replace(/[^a-zA-Z0-9._-]/g, '_').slice(-120) || 'cv';
+      const storagePath = `incoming/${userData.user.id}/${crypto.randomUUID()}-${safeName}`;
+
+      const { error: storageError } = await supabase.storage
+        .from(BUCKET)
+        .upload(storagePath, file, { contentType: mimeType, upsert: false });
+
+      if (storageError) {
+        failed.push(`${file.name}: ${storageError.message}`);
+        setProgress((current) => ({ ...current, done: current.done + 1 }));
+        continue;
+      }
+
+      const { error: insertError } = await supabase
+        .from('recruitment_cv_ingestion_jobs')
+        .insert({
+          original_filename: file.name,
+          storage_path: storagePath,
+          mime_type: mimeType,
+          file_size: file.size,
+          uploaded_by: userData.user.id,
+          status: 'uploaded',
+        });
+
+      if (insertError) {
+        await supabase.storage.from(BUCKET).remove([storagePath]);
+        failed.push(`${file.name}: ${insertError.message}`);
+      } else {
+        uploadedCount += 1;
+      }
+      setProgress((current) => ({ ...current, done: current.done + 1 }));
+    }
+
+    setFiles([]);
+    if (uploadedCount) setNotice(`تم رفع ${uploadedCount} ملف وحفظه في مخزن السير الذاتية الخاص.`);
+    if (failed.length) setError(failed.join(' | '));
+    setUploading(false);
+    await loadJobs();
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-xl font-black tracking-tight text-white">
+            <UploadCloud className="text-cyan-400" size={21} /> CV INTAKE
+          </h2>
+          <p className="mt-1 text-xs font-bold uppercase tracking-widest text-slate-500">
+            Bulk CV upload · Private storage · Central talent pool
+          </p>
+        </div>
+        <button
+          onClick={() => void loadJobs()}
+          disabled={loading}
+          className="flex h-9 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-xs font-bold text-slate-300 hover:bg-white/10 disabled:opacity-50"
+        >
+          <RefreshCw size={13} className={loading ? 'animate-spin' : ''} /> Refresh
+        </button>
+      </div>
+
+      <GlassCard className="space-y-5 p-6">
+        <div className="flex items-start gap-3 rounded-xl border border-cyan-500/15 bg-cyan-500/5 p-4">
+          <ShieldCheck size={18} className="mt-0.5 shrink-0 text-cyan-400" />
+          <div>
+            <p className="text-xs font-black text-cyan-300">Private CV vault</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+              الملفات لا تُنشر بروابط عامة. الوصول محكوم بحسابات Nexus المصرح لها. الحد الأقصى 15MB للملف.
+            </p>
+          </div>
+        </div>
+
+        <label
+          onDragOver={(event) => event.preventDefault()}
+          onDrop={(event) => {
+            event.preventDefault();
+            addFiles(event.dataTransfer.files);
+          }}
+          className="flex min-h-48 cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-cyan-500/30 bg-black/20 px-5 py-8 text-center transition hover:border-cyan-400/60 hover:bg-cyan-500/[0.03]"
+        >
+          <input
+            type="file"
+            multiple
+            accept=".pdf,.doc,.docx,.jpg,.jpeg,.png"
+            className="hidden"
+            onChange={(event) => {
+              if (event.target.files) addFiles(event.target.files);
+              event.target.value = '';
+            }}
+          />
+          <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-cyan-500/20 bg-cyan-500/10 text-cyan-400">
+            <UploadCloud size={23} />
+          </div>
+          <p className="text-sm font-black text-white">اسحب ملفات السير الذاتية هنا</p>
+          <p className="mt-1 text-xs text-slate-500">أو اضغط لاختيار مجموعة ملفات مرة واحدة</p>
+          <p className="mt-3 text-[10px] font-bold uppercase tracking-wider text-slate-600">PDF · DOC · DOCX · JPG · PNG</p>
+        </label>
+
+        {files.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-black text-white">Selected files ({files.length})</span>
+              <span className="font-mono text-slate-500">{formatBytes(totalSize)}</span>
+            </div>
+            <div className="max-h-48 space-y-2 overflow-y-auto">
+              {files.map((file, index) => (
+                <div key={`${file.name}-${file.lastModified}-${index}`} className="flex items-center gap-3 rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2">
+                  <FileText size={15} className="shrink-0 text-cyan-400" />
+                  <span className="min-w-0 flex-1 truncate text-xs font-semibold text-slate-300">{file.name}</span>
+                  <span className="text-[10px] font-mono text-slate-600">{formatBytes(file.size)}</span>
+                  {!uploading && (
+                    <button type="button" onClick={() => setFiles((current) => current.filter((_, i) => i !== index))} className="text-[10px] text-slate-500 hover:text-red-400">Remove</button>
+                  )}
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/5 pt-4">
+              <p className="text-[10px] text-slate-500">Files are stored first; extraction is a separate processing step.</p>
+              <button
+                onClick={() => void uploadFiles()}
+                disabled={uploading}
+                className="flex h-10 items-center gap-2 rounded-xl bg-cyan-600 px-5 text-xs font-black uppercase tracking-wider text-white transition hover:bg-cyan-500 disabled:opacity-50"
+              >
+                {uploading ? <RefreshCw size={14} className="animate-spin" /> : <UploadCloud size={14} />}
+                {uploading ? `Uploading ${progress.done}/${progress.total}` : 'Upload CVs'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {notice && <p role="status" className="flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-emerald-300"><CheckCircle2 size={15} />{notice}</p>}
+        {error && <p role="alert" className="flex items-start gap-2 rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-xs leading-relaxed text-red-300"><AlertCircle size={15} className="mt-0.5 shrink-0" />{error}</p>}
+      </GlassCard>
+
+      <GlassCard className="overflow-hidden p-0">
+        <div className="flex items-center justify-between border-b border-white/5 px-5 py-4">
+          <div>
+            <h3 className="text-xs font-black uppercase tracking-widest text-white">Ingestion Queue</h3>
+            <p className="mt-1 text-[10px] text-slate-500">Latest 50 uploaded CV files</p>
+          </div>
+          <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-mono text-slate-400">{jobs.length} FILES</span>
+        </div>
+        {loading ? (
+          <div className="p-8 text-center text-xs text-slate-500">Loading intake queue...</div>
+        ) : jobs.length === 0 ? (
+          <div className="flex flex-col items-center justify-center p-10 text-center text-slate-600">
+            <FileText size={28} className="mb-3 text-slate-700" />
+            <p className="text-xs font-bold text-slate-400">لا توجد ملفات مرفوعة حتى الآن</p>
+          </div>
+        ) : (
+          <div className="divide-y divide-white/5">
+            {jobs.map((job) => (
+              <div key={job.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
+                <FileText size={17} className="shrink-0 text-cyan-400" />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-bold text-slate-200">{job.original_filename}</p>
+                  <p className="mt-1 text-[10px] text-slate-600">{formatBytes(job.file_size)} · {new Date(job.created_at).toLocaleString()}</p>
+                </div>
+                <div className="flex items-center gap-1.5 rounded-lg border border-amber-500/15 bg-amber-500/5 px-2.5 py-1.5 text-[10px] font-bold text-amber-300">
+                  <Clock3 size={12} /> {statusLabel(job.status)}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </GlassCard>
+    </div>
+  );
+}
