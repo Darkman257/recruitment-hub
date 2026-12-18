@@ -9,7 +9,10 @@ interface AuthGateProps {
 export function AuthGate({ children }: AuthGateProps) {
   const [session, setSession] = useState<Awaited<ReturnType<typeof supabase.auth.getSession>>['data']['session']>(null);
   const [loading, setLoading] = useState(true);
-  const [authorized, setAuthorized] = useState<boolean | null>(null);
+  const [authorization, setAuthorization] = useState<{ userId: string; allowed: boolean } | null>(null);
+  const authorized = session
+    ? authorization?.userId === session.user.id ? authorization.allowed : null
+    : null;
   const [submitting, setSubmitting] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -34,21 +37,18 @@ export function AuthGate({ children }: AuthGateProps) {
   }, []);
 
   useEffect(() => {
-    if (!session) {
-      setAuthorized(null);
-      return;
-    }
+    if (!session) return;
 
     let active = true;
-    setAuthorized(null);
+    const userId = session.user.id;
     supabase.rpc('is_nexus_owner').then(({ data, error: accessError }) => {
       if (!active) return;
       if (accessError) {
         setError(accessError.message);
-        setAuthorized(false);
+        setAuthorization({ userId, allowed: false });
         return;
       }
-      setAuthorized(data === true);
+      setAuthorization({ userId, allowed: data === true });
     });
 
     return () => {
