@@ -22,6 +22,11 @@ export interface Candidate {
   position_id?: string;
   source?: string;
   source_date?: string;
+  pool_visibility?: 'platform_only' | 'organization_only' | 'shared';
+  sharing_consent_status?: 'unknown' | 'pending' | 'consented' | 'withdrawn';
+  sharing_consent_recorded_at?: string | null;
+  sharing_consent_source?: string | null;
+  sharing_consent_note?: string | null;
   screening_score: number;
   summary?: string;
   notes?: string;
