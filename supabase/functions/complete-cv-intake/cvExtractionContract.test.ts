@@ -72,7 +72,7 @@ Deno.test('rejects invalid email values without preserving them as email', () =>
   const input = structuredClone(base);
   input.candidate.email = 'not-an-email';
   const result = validateExtraction(input);
-  if (result ? candidateOf(result).email : undefined !== null) {
+  if (result && candidateOf(result).email !== null) {
     throw new Error('Invalid email should be normalized to null');
   }
   if (!result?.reviewReasons.includes('invalid_email')) {
