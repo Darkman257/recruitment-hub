@@ -13,18 +13,6 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
   });
 }
 
-function readKeySet(raw: string | undefined, fallback: string | undefined): string {
-  if (raw) {
-    try {
-      const parsed = JSON.parse(raw) as Record<string, string>;
-      if (parsed.default) return parsed.default;
-    } catch {
-      // Fall through to the legacy key when the new key set is unavailable.
-    }
-  }
-  return fallback ?? '';
-}
-
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
   if (req.method !== 'POST') return jsonResponse({ error: 'Method not allowed' }, 405);
@@ -40,12 +28,9 @@ Deno.serve(async (req: Request) => {
     Deno.env.get('SUPABASE_PUBLISHABLE_KEYS'),
     Deno.env.get('SUPABASE_ANON_KEY'),
   );
-  const secretKey = readKeySet(
-    Deno.env.get('SUPABASE_SECRET_KEYS'),
-    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY'),
-  );
+  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 
-  if (!supabaseUrl || !publishableKey || !secretKey) {
+  if (!supabaseUrl || !publishableKey || !serviceRoleKey) {
     return jsonResponse({ error: 'Supabase function environment is incomplete.' }, 500);
   }
 
@@ -96,7 +81,7 @@ Deno.serve(async (req: Request) => {
     return jsonResponse({ error: 'The CV parser webhook must use HTTPS.' }, 500);
   }
 
-  const adminClient = createClient(supabaseUrl, secretKey, {
+  const adminClient = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
@@ -113,6 +98,14 @@ Deno.serve(async (req: Request) => {
   }
   if (!['uploaded', 'failed'].includes(job.status)) {
     return jsonResponse({ error: 'This CV job is already queued or processed.', status: job.status }, 409);
+  }
+
+  const { data: signedFile, error: signedFileError } = await adminClient.storage
+    .from('recruitment-media')
+    .createSignedUrl(job.storage_path, 300);
+
+  if (signedFileError || !signedFile?.signedUrl) {
+    return jsonResponse({ error: 'Could not create a temporary private CV download URL.' }, 500);
   }
 
   const { data: updatedJob, error: updateError } = await adminClient
@@ -139,6 +132,8 @@ Deno.serve(async (req: Request) => {
         job_id: job.id,
         bucket: 'recruitment-media',
         storage_path: job.storage_path,
+        download_url: signedFile.signedUrl,
+        download_url_expires_in: 300,
         original_filename: job.original_filename,
         mime_type: job.mime_type,
         file_size: job.file_size,
