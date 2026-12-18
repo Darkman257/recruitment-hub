@@ -42,13 +42,18 @@ export default function Jobs() {
   }, []);
 
   const loadJobs = useCallback(async (organizationId: string) => {
+    setError('');
     const { data, error: queryError } = await supabase
       .from('recruitment_job_positions')
       .select('id, organization_id, title, department, status, requirements, created_at')
       .eq('organization_id', organizationId)
       .order('created_at', { ascending: false });
-    if (queryError) setError(queryError.message);
-    else setJobs((data ?? []) as JobPosition[]);
+    if (queryError) {
+      setJobs([]);
+      setError(queryError.message);
+    } else {
+      setJobs((data ?? []) as JobPosition[]);
+    }
     setLoading(false);
   }, []);
 
@@ -62,6 +67,7 @@ export default function Jobs() {
       return;
     }
     setLoading(true);
+    setJobs([]);
     void loadJobs(selectedOrganizationId);
   }, [loadJobs, selectedOrganizationId]);
 
