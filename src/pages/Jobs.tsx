@@ -4,7 +4,17 @@ import { GlassCard } from '@/components/ui/GlassCard';
 import { supabase } from '@/lib/supabase';
 import type { JobPosition } from '@/types/recruitment.types';
 
+type RecruitmentOrganization = {
+  id: string;
+  name: string;
+  slug: string;
+  organization_type: 'employer' | 'agency';
+  role: string;
+};
+
 export default function Jobs() {
+  const [organizations, setOrganizations] = useState<RecruitmentOrganization[]>([]);
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState('');
   const [jobs, setJobs] = useState<JobPosition[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -13,10 +23,29 @@ export default function Jobs() {
   const [error, setError] = useState('');
   const [form, setForm] = useState({ title: '', department: '', requirements: '' });
 
-  const loadJobs = useCallback(async () => {
+  const loadOrganizations = useCallback(async () => {
+    const { data, error: organizationError } = await supabase.rpc('get_my_recruitment_organizations');
+    if (organizationError) {
+      setError(`Could not load company workspaces: ${organizationError.message}`);
+      setLoading(false);
+      return;
+    }
+
+    const available = (data ?? []) as RecruitmentOrganization[];
+    setOrganizations(available);
+    setSelectedOrganizationId((current) =>
+      current && available.some((organization) => organization.id === current)
+        ? current
+        : available[0]?.id ?? ''
+    );
+    if (!available.length) setLoading(false);
+  }, []);
+
+  const loadJobs = useCallback(async (organizationId: string) => {
     const { data, error: queryError } = await supabase
       .from('recruitment_job_positions')
-      .select('id, title, department, status, requirements, created_at')
+      .select('id, organization_id, title, department, status, requirements, created_at')
+      .eq('organization_id', organizationId)
       .order('created_at', { ascending: false });
     if (queryError) setError(queryError.message);
     else setJobs((data ?? []) as JobPosition[]);
@@ -24,8 +53,17 @@ export default function Jobs() {
   }, []);
 
   useEffect(() => {
-    void Promise.resolve().then(loadJobs);
-  }, [loadJobs]);
+    void Promise.resolve().then(loadOrganizations);
+  }, [loadOrganizations]);
+
+  useEffect(() => {
+    if (!selectedOrganizationId) {
+      setJobs([]);
+      return;
+    }
+    setLoading(true);
+    void loadJobs(selectedOrganizationId);
+  }, [loadJobs, selectedOrganizationId]);
 
   const filteredJobs = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -37,18 +75,19 @@ export default function Jobs() {
 
   const createJob = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!form.title.trim()) return;
+    if (!form.title.trim() || !selectedOrganizationId) return;
     setSaving(true);
     setError('');
     const { data, error: insertError } = await supabase
       .from('recruitment_job_positions')
       .insert({
+        organization_id: selectedOrganizationId,
         title: form.title.trim(),
         department: form.department.trim() || null,
         requirements: form.requirements.trim() || null,
         status: 'open',
       })
-      .select('id, title, department, status, requirements, created_at')
+      .select('id, organization_id, title, department, status, requirements, created_at')
       .single();
 
     if (insertError) setError(insertError.message);
@@ -67,7 +106,8 @@ export default function Jobs() {
     const { error: updateError } = await supabase
       .from('recruitment_job_positions')
       .update({ status: nextStatus })
-      .eq('id', job.id);
+      .eq('id', job.id)
+      .eq('organization_id', selectedOrganizationId);
     if (updateError) setError(updateError.message);
     else setJobs((current) => current.map((item) => item.id === job.id ? { ...item, status: nextStatus } : item));
   };
@@ -83,10 +123,32 @@ export default function Jobs() {
             Define the role once · Reuse it to screen the central talent pool
           </p>
         </div>
-        <button onClick={() => setShowForm((value) => !value)} className="flex h-9 items-center gap-2 rounded-xl bg-cyan-600 px-4 text-xs font-bold text-white hover:bg-cyan-500">
+        <button onClick={() => setShowForm((value) => !value)} disabled={!selectedOrganizationId} className="flex h-9 items-center gap-2 rounded-xl bg-cyan-600 px-4 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-40">
           <Plus size={14} /> New requirement
         </button>
       </div>
+
+      {organizations.length > 0 && (
+        <GlassCard className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <label htmlFor="job-organization" className="text-[10px] font-black uppercase tracking-widest text-slate-500">Company workspace</label>
+          <select
+            id="job-organization"
+            value={selectedOrganizationId}
+            onChange={(event) => setSelectedOrganizationId(event.target.value)}
+            className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-white outline-none focus:border-cyan-500/50"
+          >
+            {organizations.map((organization) => (
+              <option key={organization.id} value={organization.id}>{organization.name} · {organization.role}</option>
+            ))}
+          </select>
+        </GlassCard>
+      )}
+
+      {organizations.length === 0 && !loading && (
+        <GlassCard className="p-5 text-xs text-amber-300">
+          No active company workspace is assigned to this account. Ask a Nexus administrator to grant organization access.
+        </GlassCard>
+      )}
 
       {showForm && (
         <GlassCard className="p-5">
