@@ -24,7 +24,7 @@ export default function Jobs() {
   }, []);
 
   useEffect(() => {
-    void loadJobs();
+    void Promise.resolve().then(loadJobs);
   }, [loadJobs]);
 
   const filteredJobs = useMemo(() => {
