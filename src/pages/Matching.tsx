@@ -9,6 +9,12 @@ type Organization = {
   role: string;
 };
 
+type ExistingSubmission = {
+  candidate_id: string;
+  job_position_id: string | null;
+  status: string;
+};
+
 type Job = {
   id: string;
   organization_id: string;
@@ -110,6 +116,9 @@ export default function Matching() {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [jobId, setJobId] = useState('');
   const [candidates, setCandidates] = useState<Candidate[]>([]);
+  const [submissions, setSubmissions] = useState<ExistingSubmission[]>([]);
+  const [submittingCandidateId, setSubmittingCandidateId] = useState<string | null>(null);
+  const [submissionNotice, setSubmissionNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
@@ -133,7 +142,7 @@ export default function Matching() {
 
   const loadWorkspace = useCallback(async (selectedOrganizationId: string) => {
     setError('');
-    const [jobResult, candidateResult] = await Promise.all([
+    const [jobResult, candidateResult, submissionResult] = await Promise.all([
       supabase
         .from('recruitment_job_positions')
         .select('id, organization_id, title, department, requirements, status')
@@ -145,6 +154,10 @@ export default function Matching() {
         .select('id, full_name, phone, email, summary, pool_visibility, sharing_consent_status, pool_owner_organization_id, recruitment_profiles(years_experience, skills, education, current_role, target_role, last_company, ai_summary, review_status, field_evidence)')
         .order('created_at', { ascending: false })
         .limit(250),
+      supabase
+        .from('recruitment_candidate_submissions')
+        .select('candidate_id, job_position_id, status')
+        .eq('organization_id', selectedOrganizationId),
     ]);
 
     if (jobResult.error) {
@@ -166,6 +179,14 @@ export default function Matching() {
     } else {
       setCandidates((candidateResult.data ?? []) as Candidate[]);
     }
+
+    if (submissionResult.error) {
+      setError((current) => current ? current + ' · ' + submissionResult.error.message : submissionResult.error.message);
+      setSubmissions([]);
+    } else {
+      setSubmissions((submissionResult.data ?? []) as ExistingSubmission[]);
+    }
+    setSubmissionNotice('');
     setLoading(false);
   }, []);
 
@@ -182,6 +203,52 @@ export default function Matching() {
       return loadWorkspace(organizationId);
     });
   }, [loadWorkspace, organizationId]);
+
+  const selectedOrganization = organizations.find((organization) => organization.id === organizationId);
+  const canSubmitCandidates = !!selectedOrganization
+    && ['platform_admin', 'owner', 'admin', 'recruiter'].includes(selectedOrganization.role);
+
+  const submitCandidate = async (result: MatchResult) => {
+    if (!selectedJob || !result.profile || result.profile.review_status !== 'approved' || result.score === null || !canSubmitCandidates) return;
+    if (result.candidate.sharing_consent_status !== 'consented') return;
+
+    setSubmittingCandidateId(result.candidate.id);
+    setSubmissionNotice('');
+    setError('');
+
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) {
+      setError(userError?.message ?? 'Sign in again before submitting a candidate.');
+      setSubmittingCandidateId(null);
+      return;
+    }
+
+    const { error: insertError } = await supabase
+      .from('recruitment_candidate_submissions')
+      .insert({
+        organization_id: organizationId,
+        candidate_id: result.candidate.id,
+        job_position_id: selectedJob.id,
+        status: 'submitted',
+        source: 'central_pool',
+        match_score: result.score,
+        match_evidence: {
+          algorithm: 'keyword-overlap-v1',
+          matched_terms: result.matched,
+          missing_terms: result.missing,
+          requirement_text: selectedJob.requirements,
+        },
+        submitted_by: userData.user.id,
+      });
+
+    if (insertError) {
+      setError(`Could not submit ${result.candidate.full_name}: ${insertError.message}`);
+    } else {
+      setSubmissionNotice(`Submitted ${result.candidate.full_name} to ${selectedJob.title} for company review.`);
+      await loadWorkspace(organizationId);
+    }
+    setSubmittingCandidateId(null);
+  };
 
   const selectedJob = jobs.find((job) => job.id === jobId) ?? null;
   const results = useMemo(() => {
@@ -258,6 +325,12 @@ export default function Matching() {
       </GlassCard>
 
       {error && <p role="alert" className="rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-xs text-red-300">{error}</p>}
+      {submissionNotice && <p role="status" className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-emerald-300">{submissionNotice}</p>}
+      {!canSubmitCandidates && organizationId && (
+        <p className="rounded-lg border border-amber-500/15 bg-amber-500/5 p-3 text-[10px] text-amber-300">
+          This workspace is read-only for your role. Candidate submissions require recruiter, admin, or owner access.
+        </p>
+      )}
 
       {!loading && organizations.length === 0 && (
         <GlassCard className="p-6 text-xs text-amber-300">No active company workspace is assigned to this account.</GlassCard>
@@ -383,6 +456,30 @@ export default function Matching() {
                     <p className="flex items-center gap-2 text-[10px] text-emerald-300">
                       <CheckCircle2 size={12} /> Meets the preliminary keyword threshold; still requires recruiter assessment.
                     </p>
+                  )}
+                  {submissions.some((submission) =>
+                    submission.candidate_id === result.candidate.id
+                    && submission.job_position_id === selectedJob.id
+                    && !['rejected', 'withdrawn'].includes(submission.status)
+                  ) ? (
+                    <p className="text-[10px] font-bold text-cyan-300">Already submitted to this job.</p>
+                  ) : (
+                    <div className="flex justify-end border-t border-white/5 pt-3">
+                      <button
+                        type="button"
+                        onClick={() => void submitCandidate(result)}
+                        disabled={
+                          !canSubmitCandidates
+                          || result.profile?.review_status !== 'approved'
+                          || result.score === null
+                          || result.candidate.sharing_consent_status !== 'consented'
+                          || submittingCandidateId !== null
+                        }
+                        className="flex h-9 items-center gap-2 rounded-lg bg-cyan-600 px-4 text-[10px] font-black uppercase tracking-wider text-white hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        {submittingCandidateId === result.candidate.id ? 'Submitting...' : 'Submit to company'}
+                      </button>
+                    </div>
                   )}
                 </GlassCard>
               ))}
