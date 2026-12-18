@@ -94,3 +94,16 @@ Do not apply either pending migration to production, deploy the callback, deploy
 - n8n parser flow passes synthetic acceptance cases.
 - Supabase Security Advisor findings affecting recruitment are reviewed.
 - Omega approval and staff-activation behavior is rechecked end-to-end.
+
+## Human profile review and consent assertions
+
+- A non-owner authenticated user cannot approve or flag an extracted profile.
+- Nexus owner can approve only a candidate with a profile, nonblank name, and an existing private source CV object.
+- Approval writes reviewer identity/time, marks the profile approved, and moves associated parsed/review jobs to the reviewed/parsed state.
+- A review decision outside `approved` or `needs_review`, including NULL, is rejected.
+- Candidate consent changes require an authenticated Nexus owner, a valid status, a source reference, and an evidence note.
+- Every consent transition writes an immutable audit event with previous/new status, source, note, actor, and timestamp.
+- Consent withdrawal removes shared-pool visibility; a later company query must not return that candidate.
+- Only Nexus owners can read consent audit events; authenticated clients cannot insert/update/delete audit rows directly.
+- Candidate Matching only lists shared/consented and same-organization owned candidates; platform-only and unknown/withdrawn candidates are excluded.
+- Matching score is explicitly keyword overlap, not semantic AI ranking; matched/missing terms and source evidence are displayed for human assessment.
