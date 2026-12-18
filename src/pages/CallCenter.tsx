@@ -196,9 +196,16 @@ export default function CallCenter() {
 
       if (patchErr) throw patchErr;
 
-      // Handle supplemental updates like call logs or interviews if relevant
+      // The candidate record is already persisted. Reflect it locally before writing
+      // supplemental records so a later logging failure is never misreported as a rollback.
+      const updatedCand = data as Candidate;
+      setCandidates(prev => prev.map(c => c.id === updatedCand.id ? updatedCand : c));
+      setSelectedCandidate(updatedCand);
+
+      // Supplemental records are checked explicitly; the candidate update remains saved
+      // if either insert fails, and the operator receives an accurate partial-success message.
       if (opStatus === 'Interview Scheduled' && interviewDate) {
-        await supabase
+        const { error: interviewError } = await supabase
           .from('recruitment_interviews')
           .insert({
             candidate_id: selectedCandidate.id,
@@ -207,21 +214,21 @@ export default function CallCenter() {
             status: 'scheduled',
             feedback: 'Scheduled via Recruitment Hub Call Center'
           });
+        if (interviewError) {
+          throw new Error('Candidate status saved, but interview record failed: ' + interviewError.message);
+        }
       }
 
-      // Insert Call Log
-      await supabase
+      const { error: callLogError } = await supabase
         .from('recruitment_call_logs')
         .insert({
           candidate_id: selectedCandidate.id,
           outcome: opStatus,
           notes: callNotes
         });
-
-      // Update Local State
-      const updatedCand = data as Candidate;
-      setCandidates(prev => prev.map(c => c.id === updatedCand.id ? updatedCand : c));
-      setSelectedCandidate(updatedCand);
+      if (callLogError) {
+        throw new Error('Candidate status saved, but call log failed: ' + callLogError.message);
+      }
       
       // Clean up transient fields
       setInterviewDate('');
@@ -251,12 +258,13 @@ export default function CallCenter() {
       setQueueMessage(null);
 
       // 2. Duplicate Protection (Re-verify)
-      const { data: existing } = await supabase
+      const { data: existing, error: lookupError } = await supabase
         .from('recruitment_onboarding_queue')
         .select('id')
         .eq('candidate_id', selectedCandidate.id)
         .maybeSingle();
 
+      if (lookupError) throw lookupError;
       if (existing) {
         setIsQueued(true);
         setQueueMessage({ type: 'info', text: 'Candidate already exists in the Omega Onboarding Queue.' });
@@ -290,16 +298,23 @@ export default function CallCenter() {
       if (insertErr) throw insertErr;
 
       setIsQueued(true);
-      setQueueMessage({ type: 'success', text: 'Successfully queued for Omega Onboarding.' });
 
-      // Optional: Add log entry
-      await supabase
+      // Queue insertion is authoritative. A secondary audit-log failure must not
+      // tell the operator that the already-created Omega handoff failed.
+      const { error: transferLogError } = await supabase
         .from('recruitment_call_logs')
         .insert({
           candidate_id: selectedCandidate.id,
           outcome: 'Transferred to Onboarding',
           notes: 'Accepted candidate bridge triggered successfully.'
         });
+
+      setQueueMessage({
+        type: 'success',
+        text: transferLogError
+          ? 'Candidate queued for Omega review. Transfer audit log could not be saved.'
+          : 'Successfully queued for Omega Onboarding.'
+      });
 
     } catch (err: unknown) {
       setQueueMessage({ type: 'error', text: `Transfer Failed: ${err instanceof Error ? err.message : String(err)}` });
@@ -343,7 +358,7 @@ export default function CallCenter() {
     const opStatus = getOperationalStatus(cand);
     const matchesSearch = 
       cand.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      cand.phone.includes(searchTerm) ||
+      (cand.phone ?? '').includes(searchTerm) ||
       (cand.email && cand.email.toLowerCase().includes(searchTerm.toLowerCase()));
     
     const matchesFilter = statusFilter === 'All' || opStatus === statusFilter;
