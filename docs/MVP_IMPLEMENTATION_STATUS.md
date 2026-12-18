@@ -60,6 +60,8 @@ The parser callback and persistence contract have now been implemented on `feat/
 - `supabase/functions/_shared/cvExtractionContract.ts` validates field values, evidence, and confidence. Low-confidence, missing-evidence, invalid, and incomplete records are sent to human review.
 - `supabase/functions/dispatch-cv-intake/index.ts` now generates a five-minute signed URL for the exact private CV object and sends that URL to n8n. It does not send a Storage service credential.
 - `docs/CV_PARSER_N8N_CONTRACT_V1.md` defines the n8n node sequence, callback payloads, secret names, and synthetic acceptance tests.
+- The CV Intake queue now exposes extracted candidate fields, field evidence excerpts, page numbers, confidence values, review flags, and possible-duplicate references for read-only human review. Manual correction/approval and retry controls are not implemented yet.
+- The persistence migration keeps private object identity in `storage_bucket` and `storage_path`; it does not store a raw private path or expiring signed URL in the legacy document `url` field.
 - Deno tests cover missing phone, missing name, missing evidence, low confidence, and invalid email.
 
 The extraction callback and persistence migration are **not deployed/applied**. The dispatcher source update is also **not yet deployed**; the currently deployed function remains the previous version until the integration is configured and the new version is explicitly deployed.
@@ -70,7 +72,7 @@ The extraction callback and persistence migration are **not deployed/applied**. 
 - Call Center search handles null phones. Candidate status updates and supplemental interview/call-log writes now report partial success accurately instead of implying that already-persisted changes were rolled back.
 - Omega handoff payloads use null for missing contact fields and a human-readable target role; they no longer substitute em-dash strings or a position UUID as a job title.
 - The pending tenant migration now uses separate unique indexes for submissions with and without a job, avoiding a sentinel-UUID collision. It also blocks tenant/candidate/job identity changes on existing jobs and submissions and excludes suspended organizations from candidate visibility.
-- CI at commit `44a3a43c3c43f0a82ff46d8be2c80fdfee6853e0` passed lint, frontend build, CV contract tests, and Edge Function typechecking. The subsequent handoff-payload cleanup is at `10633f8b2973542df7a342025236755a5f9da67b`; its CI run is pending at this review snapshot.
+- CI passed lint, frontend build, CV contract tests, and Edge Function typechecking at commit `44a3a43c3c43f0a82ff46d8be2c80fdfee6853e0`. Subsequent hardening commits are being revalidated on the current branch head; use the PR Actions checks for the final head status.
 
 ## Existing Omega workflow — blocked from reuse
 
