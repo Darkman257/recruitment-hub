@@ -83,6 +83,15 @@ The extraction callback and persistence migration are **not deployed/applied**. 
 - The tenant migration requires explicit sharing consent for shared-pool submissions, blocks new jobs/submissions for suspended organizations, and omits suspended organizations from the active workspace RPC.
 - `docs/RECRUITMENT_TENANT_RLS_ACCEPTANCE_V1.md` records the synthetic tenant-isolation, consent, callback, idempotency, and UI acceptance plan.
 
+## Candidate matching, profile approval, and consent audit — 2026-12-18
+
+- Added a read-only Candidate Matching workspace with organization/job selectors and transparent keyword-overlap scoring. It displays matched/missing terms, profile review state, and CV evidence excerpts with page/confidence metadata. It is not represented as semantic AI matching.
+- Added private source-CV preview using a short-lived signed URL generated for the authenticated Nexus owner.
+- Added an audited human approval RPC. A profile can be approved only by a Nexus owner, with an existing candidate profile, nonblank candidate name, and an existing private source CV object. The RPC records reviewer and timestamp and updates associated intake job review state.
+- Added candidate sharing-consent source/note metadata and an append-only consent event table. Only Nexus owners can record consent changes or read audit events. Company sharing requires consent; withdrawal removes shared-pool visibility.
+- New pending migration: `20261218040000_candidate_profile_human_review.sql`. It depends on the multi-tenant and CV persistence migrations and is not applied in production.
+- Current reviewed code commit `a99af6962a6be44d6b61aae6785d86f8958f0c8b` passed Lint, Build, CV extraction contract tests, and Edge Function typechecking (Actions run `50396993098`).
+
 ## Existing Omega workflow — blocked from reuse
 
 The existing Omega n8n workflow `NEXUS CV Ingestion Pipeline` remains inactive. Its export has known integration problems:
