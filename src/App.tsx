@@ -6,6 +6,7 @@ import CallCenter from '@/pages/CallCenter';
 import OnboardingQueue from '@/pages/OnboardingQueue';
 import Settings from '@/pages/Settings';
 import { Bell } from 'lucide-react';
+import { AuthGate } from '@/components/auth/AuthGate';
 
 function Header() {
   return (
@@ -39,7 +40,7 @@ function Header() {
   );
 }
 
-export default function App() {
+function RecruitmentApp() {
   return (
     <div className="flex h-screen w-screen bg-[#0A0A0A] text-slate-200 overflow-hidden">
       <div className="fixed inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-cyan-950/5 via-transparent to-transparent pointer-events-none z-0" />
@@ -68,5 +69,14 @@ export default function App() {
         </main>
       </div>
     </div>
+  );
+}
+
+
+export default function App() {
+  return (
+    <AuthGate>
+      <RecruitmentApp />
+    </AuthGate>
   );
 }
