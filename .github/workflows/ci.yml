@@ -42,3 +42,14 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Test CV extraction contract
+        run: deno test supabase/functions/complete-cv-intake/cvExtractionContract.test.ts
+
+      - name: Typecheck Edge Functions
+        run: deno check supabase/functions/dispatch-cv-intake/index.ts supabase/functions/complete-cv-intake/index.ts
