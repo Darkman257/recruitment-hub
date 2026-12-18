@@ -65,6 +65,10 @@ export default function Jobs() {
     void loadJobs(selectedOrganizationId);
   }, [loadJobs, selectedOrganizationId]);
 
+  const canManageJobs = organizations.some((organization) =>
+    organization.id === selectedOrganizationId && ['owner', 'admin', 'recruiter'].includes(organization.role)
+  );
+
   const filteredJobs = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return jobs;
@@ -123,7 +127,7 @@ export default function Jobs() {
             Define the role once · Reuse it to screen the central talent pool
           </p>
         </div>
-        <button onClick={() => setShowForm((value) => !value)} disabled={!selectedOrganizationId} className="flex h-9 items-center gap-2 rounded-xl bg-cyan-600 px-4 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-40">
+        <button onClick={() => setShowForm((value) => !value)} disabled={!canManageJobs} className="flex h-9 items-center gap-2 rounded-xl bg-cyan-600 px-4 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-40">
           <Plus size={14} /> New requirement
         </button>
       </div>
@@ -169,7 +173,7 @@ export default function Jobs() {
             </label>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setShowForm(false)} className="h-9 rounded-lg border border-white/10 px-4 text-xs font-bold text-slate-400">Cancel</button>
-              <button type="submit" disabled={saving} className="h-9 rounded-lg bg-cyan-600 px-5 text-xs font-black text-white disabled:opacity-50">{saving ? 'Saving...' : 'Save requirement'}</button>
+              <button type="submit" disabled={saving || !canManageJobs} className="h-9 rounded-lg bg-cyan-600 px-5 text-xs font-black text-white disabled:opacity-50">{saving ? 'Saving...' : 'Save requirement'}</button>
             </div>
           </form>
         </GlassCard>
@@ -178,7 +182,7 @@ export default function Jobs() {
       <GlassCard className="flex items-center gap-3 px-4 py-3">
         <Search size={15} className="text-slate-500" />
         <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search by role, department, or requirement..." className="w-full bg-transparent text-xs text-white outline-none placeholder:text-slate-600" />
-        <button onClick={() => { setLoading(true); void loadJobs(); }} disabled={loading} className="text-slate-500 hover:text-white disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''} /></button>
+        <button onClick={() => { if (selectedOrganizationId) { setLoading(true); void loadJobs(selectedOrganizationId); } }} disabled={loading} className="text-slate-500 hover:text-white disabled:opacity-50"><RefreshCw size={14} className={loading ? 'animate-spin' : ''} /></button>
       </GlassCard>
 
       {error && <p role="alert" className="rounded-lg border border-red-500/20 bg-red-500/5 p-3 text-xs text-red-300">{error}</p>}
@@ -203,7 +207,7 @@ export default function Jobs() {
                 <span className={`rounded-md border px-2 py-1 text-[9px] font-black uppercase tracking-widest ${job.status === 'open' ? 'border-emerald-500/20 bg-emerald-500/5 text-emerald-400' : job.status === 'paused' ? 'border-amber-500/20 bg-amber-500/5 text-amber-300' : 'border-white/10 text-slate-500'}`}>{job.status}</span>
               </div>
               <p className="whitespace-pre-wrap text-xs leading-relaxed text-slate-400">{job.requirements || 'No profile requirements added.'}</p>
-              {['open', 'paused'].includes(job.status) && (
+              {canManageJobs && ['open', 'paused'].includes(job.status) && (
                 <div className="flex justify-end border-t border-white/5 pt-3">
                   <button onClick={() => void toggleStatus(job)} className="flex items-center gap-1.5 text-[10px] font-bold text-slate-500 hover:text-white">
                     {job.status === 'open' ? <PauseCircle size={13} /> : <PlayCircle size={13} />}
