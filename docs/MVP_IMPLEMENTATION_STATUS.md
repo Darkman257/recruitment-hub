@@ -72,7 +72,7 @@ The extraction callback and persistence migration are **not deployed/applied**. 
 - Call Center search handles null phones. Candidate status updates and supplemental interview/call-log writes now report partial success accurately instead of implying that already-persisted changes were rolled back.
 - Omega handoff payloads use null for missing contact fields and a human-readable target role; they no longer substitute em-dash strings or a position UUID as a job title.
 - The pending tenant migration now uses separate unique indexes for submissions with and without a job, avoiding a sentinel-UUID collision. It also blocks tenant/candidate/job identity changes on existing jobs and submissions and excludes suspended organizations from candidate visibility.
-- CI passed lint, frontend build, CV contract tests, and Edge Function typechecking at commit `44a3a43c3c43f0a82ff46d8be2c80fdfee6853e0`. Subsequent hardening commits are being revalidated on the current branch head; use the PR Actions checks for the final head status.
+- CI passed lint, frontend build, CV contract tests, and Edge Function typechecking at current reviewed commit `6be2c497c4778371f1206c33b782ae186037e23c`. Recheck the PR Actions status whenever the branch receives further changes.
 
 ## Existing Omega workflow — blocked from reuse
 
