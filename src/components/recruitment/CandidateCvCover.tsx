@@ -6,18 +6,23 @@ interface CandidateCvCoverProps {
 }
 
 export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
-  // Parse embedded JSON from notes if it exists
-  let parsedNotes: any = null;
-  if (candidate.notes && typeof candidate.notes === 'string' && candidate.notes.trim().startsWith('{')) {
+  type CandidateData = Record<string, unknown>;
+  const asRecord = (value: unknown): CandidateData | null =>
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+      ? value as CandidateData
+      : null;
+
+  const candidateRecord = candidate as unknown as CandidateData;
+  let parsedNotes: CandidateData | null = null;
+  if (candidate.notes?.trim().startsWith('{')) {
     try {
-      parsedNotes = JSON.parse(candidate.notes);
-    } catch (e) {
-      // Not JSON, ignore
+      parsedNotes = asRecord(JSON.parse(candidate.notes) as unknown);
+    } catch {
+      // Notes are plain text or invalid JSON; retain the original value.
     }
   }
 
-  // Safe field formatter with strict empty/null/nan check
-  const f = (val: any): string => {
+  const f = (val: unknown): string => {
     if (val === null || val === undefined) return "غير متاح";
     const s = String(val).trim();
     if (s === "" || s.toLowerCase() === "nan" || s.toLowerCase() === "undefined" || s.toLowerCase() === "null" || s === "—") {
@@ -26,8 +31,8 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
     return s;
   };
 
-  const getCandidateField = (candidateObj: any, aliases: string[], fallback: string = "غير متاح"): string => {
-    const checkValue = (val: any) => {
+  const getCandidateField = (candidateObj: CandidateData, aliases: string[], fallback: string = "غير متاح"): string => {
+    const checkValue = (val: unknown) => {
       if (val === null || val === undefined) return null;
       const s = String(val).trim();
       if (s === "" || s.toLowerCase() === "nan" || s.toLowerCase() === "undefined" || s.toLowerCase() === "null" || s === "—") {
@@ -36,20 +41,22 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
       return s;
     };
 
-    // Check direct fields first
     for (const alias of aliases) {
       const val = checkValue(candidateObj[alias]);
       if (val !== null) return val;
     }
-    
-    // Check external JSON/metadata sources
-    const extSources = [candidateObj.metadata, candidateObj.raw, candidateObj.import_payload, parsedNotes];
-    for (const src of extSources) {
-      if (src && typeof src === 'object') {
-        for (const alias of aliases) {
-          const val = checkValue(src[alias]);
-          if (val !== null) return val;
-        }
+
+    const extSources = [
+      asRecord(candidateObj.metadata),
+      asRecord(candidateObj.raw),
+      asRecord(candidateObj.import_payload),
+      parsedNotes,
+    ];
+    for (const source of extSources) {
+      if (!source) continue;
+      for (const alias of aliases) {
+        const val = checkValue(source[alias]);
+        if (val !== null) return val;
       }
     }
 
@@ -57,7 +64,7 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
   };
 
   // Mapped Values
-  const name = getCandidateField(candidate, ['full_name', 'name', 'candidate_name']);
+  const name = getCandidateField(candidateRecord, ['full_name', 'name', 'candidate_name']);
   const phone = getCandidateField(candidate, ['primary_phone', 'phone', 'mobile', 'phone_number']);
   const email = getCandidateField(candidate, ['email']);
   const targetRole = getCandidateField(candidate, ['target_role', 'targetRole', 'position', 'applied_position', 'job_title']);
@@ -70,8 +77,9 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
   const callPriority = getCandidateField(candidate, ['call_priority', 'priority']);
 
   let displayStrengths = "غير متاح";
-  if (parsedNotes && parsedNotes.raw_notes && f(parsedNotes.raw_notes) !== "غير متاح") {
-    displayStrengths = f(parsedNotes.raw_notes);
+  const rawNotes = parsedNotes?.raw_notes;
+  if (rawNotes && f(rawNotes) !== "غير متاح") {
+    displayStrengths = f(rawNotes);
   } else if (candidate.notes && !candidate.notes.trim().startsWith('{') && f(candidate.notes) !== "غير متاح") {
     displayStrengths = f(candidate.notes);
   } else if (softwareSkills !== "غير متاح") {
