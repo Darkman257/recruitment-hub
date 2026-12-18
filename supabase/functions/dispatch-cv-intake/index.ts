@@ -6,6 +6,18 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
+function readKeySet(raw: string | undefined, fallback: string | undefined): string {
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as Record<string, string>;
+      if (parsed.default) return parsed.default;
+    } catch {
+      // Fall through to the legacy publishable key when the key set is unavailable.
+    }
+  }
+  return fallback ?? '';
+}
+
 function jsonResponse(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
