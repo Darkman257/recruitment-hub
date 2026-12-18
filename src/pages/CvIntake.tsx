@@ -116,6 +116,8 @@ export default function CvIntake() {
 
     const failed: string[] = [];
     let uploadedCount = 0;
+    let queuedCount = 0;
+    let pendingParserCount = 0;
 
     for (const file of files) {
       const mimeType = resolveMimeType(file);
@@ -134,7 +136,7 @@ export default function CvIntake() {
         continue;
       }
 
-      const { error: insertError } = await supabase
+      const { data: job, error: insertError } = await supabase
         .from('recruitment_cv_ingestion_jobs')
         .insert({
           original_filename: file.name,
@@ -143,19 +145,37 @@ export default function CvIntake() {
           file_size: file.size,
           uploaded_by: userData.user.id,
           status: 'uploaded',
-        });
+        })
+        .select('id')
+        .single();
 
-      if (insertError) {
+      if (insertError || !job) {
         await supabase.storage.from(BUCKET).remove([storagePath]);
-        failed.push(`${file.name}: ${insertError.message}`);
+        failed.push(`${file.name}: ${insertError?.message ?? 'Could not create intake record'}`);
       } else {
         uploadedCount += 1;
+        const { data: dispatchData, error: dispatchError } = await supabase.functions.invoke('dispatch-cv-intake', {
+          body: { job_id: job.id },
+        });
+        if (!dispatchError && dispatchData?.status === 'queued') {
+          queuedCount += 1;
+        } else {
+          pendingParserCount += 1;
+        }
       }
       setProgress((current) => ({ ...current, done: current.done + 1 }));
     }
 
     setFiles([]);
-    if (uploadedCount) setNotice(`تم رفع ${uploadedCount} ملف وحفظه في مخزن السير الذاتية الخاص.`);
+    if (uploadedCount) {
+      const queueMessage = queuedCount
+        ? ` وتم إرسال ${queuedCount} إلى محرك التحليل.`
+        : '';
+      const pendingMessage = pendingParserCount
+        ? ` ${pendingParserCount} ملف محفوظ وينتظر إعداد اتصال محرك التحليل.`
+        : '';
+      setNotice(`تم رفع وحفظ ${uploadedCount} ملف في المخزن الخاص.${queueMessage}${pendingMessage}`);
+    }
     if (failed.length) setError(failed.join(' | '));
     setUploading(false);
     await loadJobs();
