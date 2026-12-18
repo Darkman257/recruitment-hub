@@ -80,7 +80,7 @@ export default function CvIntake() {
   }, []);
 
   useEffect(() => {
-    void loadJobs();
+    void Promise.resolve().then(loadJobs);
   }, [loadJobs]);
 
   const addFiles = (incoming: FileList | File[]) => {
