@@ -65,16 +65,16 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
 
   // Mapped Values
   const name = getCandidateField(candidateRecord, ['full_name', 'name', 'candidate_name']);
-  const phone = getCandidateField(candidate, ['primary_phone', 'phone', 'mobile', 'phone_number']);
-  const email = getCandidateField(candidate, ['email']);
-  const targetRole = getCandidateField(candidate, ['target_role', 'targetRole', 'position', 'applied_position', 'job_title']);
-  const yearsExp = getCandidateField(candidate, ['years_exp', 'yearsExperience', 'years_of_experience', 'experience_years']);
-  const education = getCandidateField(candidate, ['education', 'qualification', 'degree']);
-  const softwareSkills = getCandidateField(candidate, ['software_skills', 'technical_skills', 'skills', 'tools']);
-  const execSummary = getCandidateField(candidate, ['executive_summary_ar', 'executive_summary', 'summary', 'cv_summary']);
-  const sourceFile = getCandidateField(candidate, ['source_file', 'cv_file', 'file_name', 'source']);
-  const decision = getCandidateField(candidate, ['decision', 'import_decision', 'status']);
-  const callPriority = getCandidateField(candidate, ['call_priority', 'priority']);
+  const phone = getCandidateField(candidateRecord, ['primary_phone', 'phone', 'mobile', 'phone_number']);
+  const email = getCandidateField(candidateRecord, ['email']);
+  const targetRole = getCandidateField(candidateRecord, ['target_role', 'targetRole', 'position', 'applied_position', 'job_title']);
+  const yearsExp = getCandidateField(candidateRecord, ['years_exp', 'yearsExperience', 'years_of_experience', 'experience_years']);
+  const education = getCandidateField(candidateRecord, ['education', 'qualification', 'degree']);
+  const softwareSkills = getCandidateField(candidateRecord, ['software_skills', 'technical_skills', 'skills', 'tools']);
+  const execSummary = getCandidateField(candidateRecord, ['executive_summary_ar', 'executive_summary', 'summary', 'cv_summary']);
+  const sourceFile = getCandidateField(candidateRecord, ['source_file', 'cv_file', 'file_name', 'source']);
+  const decision = getCandidateField(candidateRecord, ['decision', 'import_decision', 'status']);
+  const callPriority = getCandidateField(candidateRecord, ['call_priority', 'priority']);
 
   let displayStrengths = "غير متاح";
   const rawNotes = parsedNotes?.raw_notes;
