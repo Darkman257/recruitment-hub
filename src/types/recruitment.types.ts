@@ -40,7 +40,7 @@ export interface Candidate {
 export interface OnboardingItem {
   id: string;
   candidate_id: string;
-  mapped_payload: Record<string, any>;
+  mapped_payload: Record<string, unknown>;
   is_approved: boolean;
   approved_at?: string;
   omega_staff_id?: string;
