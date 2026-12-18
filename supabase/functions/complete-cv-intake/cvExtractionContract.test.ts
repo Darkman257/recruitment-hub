@@ -1,6 +1,13 @@
-import { validateExtraction } from './cvExtractionContract.ts';
+import { validateExtraction } from '../_shared/cvExtractionContract.ts';
 
-const base = {
+type TestPayload = {
+  extraction_version: string;
+  candidate: Record<string, unknown>;
+  raw_text: string;
+  field_evidence: Record<string, Record<string, unknown>>;
+};
+
+const base: TestPayload = {
   extraction_version: 'test-v1',
   candidate: {
     full_name: 'Test Candidate',
