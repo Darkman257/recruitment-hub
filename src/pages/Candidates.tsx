@@ -43,7 +43,7 @@ export default function Candidates() {
   }, []);
 
   useEffect(() => {
-    void fetchCandidates();
+    void Promise.resolve().then(fetchCandidates);
   }, [fetchCandidates]);
 
   const filteredCandidates = candidates.filter(c => 
