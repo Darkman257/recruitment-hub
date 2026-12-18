@@ -1,6 +1,5 @@
 import type { Candidate } from '@/types/recruitment.types';
 import { User, Briefcase, Award, GraduationCap, ClipboardList, Shield } from 'lucide-react';
-import omegaLogo from '@/assets/omega/omega-logo-clean.png';
 
 interface CandidateCvCoverProps {
   candidate: Candidate;
@@ -123,7 +122,7 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
       <div dir="ltr" className="border-b border-cyan-500/30 pb-5 print-header flex items-center justify-between">
         {/* Logo Block (Left) */}
         <div className="flex-shrink-0 text-left">
-          <img src={omegaLogo} alt="OMEGA" className="w-[180px] object-contain print:w-[200px]" />
+          <div className="text-left leading-none"><div className="text-3xl font-black tracking-[0.18em] text-cyan-400 print:text-black">OMEGA</div><div className="mt-1 text-[8px] font-bold tracking-[0.28em] text-slate-500 print:text-slate-600">CONTRACTING &amp; TRADING</div></div>
         </div>
 
         {/* Title Block (Right) */}
