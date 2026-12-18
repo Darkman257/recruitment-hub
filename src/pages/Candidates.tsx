@@ -12,7 +12,7 @@ export default function Candidates() {
 
   const checkSupabaseConfig = () => {
     const url = import.meta.env.VITE_SUPABASE_URL;
-    const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+    const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
     return url && key && !url.includes('your-supabase') && !url.includes('placeholder');
   };
 
