@@ -65,6 +65,12 @@ begin
       and d.type = 'cv'
       and d.storage_bucket = 'recruitment-media'
       and nullif(d.storage_path, '') is not null
+      and exists (
+        select 1
+        from storage.objects o
+        where o.bucket_id = d.storage_bucket
+          and o.name = d.storage_path
+      )
   ) then
     raise exception 'A private source CV must exist before profile approval'
       using errcode = '22023';
