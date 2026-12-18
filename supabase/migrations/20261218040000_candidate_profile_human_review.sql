@@ -139,6 +139,12 @@ create index if not exists recruitment_candidate_consent_events_candidate_idx
 
 alter table public.recruitment_candidate_consent_events enable row level security;
 revoke all on public.recruitment_candidate_consent_events from public, anon, authenticated;
+grant select on public.recruitment_candidate_consent_events to authenticated;
+
+drop policy if exists recruitment_candidate_consent_events_owner_select on public.recruitment_candidate_consent_events;
+create policy recruitment_candidate_consent_events_owner_select
+on public.recruitment_candidate_consent_events for select to authenticated
+using (public.is_nexus_owner());
 
 create or replace function public.record_recruitment_candidate_consent(
   p_candidate_id uuid,
