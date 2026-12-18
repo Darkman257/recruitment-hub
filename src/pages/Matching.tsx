@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BriefcaseBusiness, Search, Target, RefreshCw, ShieldCheck, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { supabase } from '@/lib/supabase';
@@ -259,14 +259,14 @@ export default function Matching() {
   };
 
   const selectedJob = jobs.find((job) => job.id === jobId) ?? null;
-  const results = useMemo(() => {
+  const results = (() => {
     if (!selectedJob?.requirements?.trim()) return [];
     const term = search.trim().toLocaleLowerCase();
     return candidates
       .map((candidate) => calculateMatch(candidate, selectedJob.requirements ?? ''))
       .filter((result) => !term || result.candidate.full_name.toLocaleLowerCase().includes(term))
       .sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
-  }, [candidates, search, selectedJob]);
+  })();
 
   const visibleResults = results.filter((result) =>
     isCandidateEligibleForOrganization(result.candidate, organizationId)
