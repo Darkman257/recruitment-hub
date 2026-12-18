@@ -186,7 +186,6 @@ export default function Matching() {
     } else {
       setSubmissions((submissionResult.data ?? []) as ExistingSubmission[]);
     }
-    setSubmissionNotice('');
     setLoading(false);
   }, []);
 
@@ -198,6 +197,7 @@ export default function Matching() {
     if (!organizationId) return;
     void Promise.resolve().then(() => {
       setLoading(true);
+      setSubmissionNotice('');
       setJobs([]);
       setCandidates([]);
       return loadWorkspace(organizationId);
@@ -244,8 +244,8 @@ export default function Matching() {
     if (insertError) {
       setError(`Could not submit ${result.candidate.full_name}: ${insertError.message}`);
     } else {
-      setSubmissionNotice(`Submitted ${result.candidate.full_name} to ${selectedJob.title} for company review.`);
       await loadWorkspace(organizationId);
+      setSubmissionNotice(`Submitted ${result.candidate.full_name} to ${selectedJob.title} for company review.`);
     }
     setSubmittingCandidateId(null);
   };
