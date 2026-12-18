@@ -62,13 +62,11 @@ export default function Jobs() {
   }, [loadOrganizations]);
 
   useEffect(() => {
-    if (!selectedOrganizationId) {
-      setJobs([]);
-      return;
-    }
-    setLoading(true);
-    setJobs([]);
-    void loadJobs(selectedOrganizationId);
+    if (!selectedOrganizationId) return;
+    void Promise.resolve().then(() => {
+      setLoading(true);
+      return loadJobs(selectedOrganizationId);
+    });
   }, [loadJobs, selectedOrganizationId]);
 
   const canManageJobs = organizations.some((organization) =>
@@ -144,7 +142,10 @@ export default function Jobs() {
           <select
             id="job-organization"
             value={selectedOrganizationId}
-            onChange={(event) => setSelectedOrganizationId(event.target.value)}
+            onChange={(event) => {
+              setJobs([]);
+              setSelectedOrganizationId(event.target.value);
+            }}
             className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/30 px-3 py-2 text-xs text-white outline-none focus:border-cyan-500/50"
           >
             {organizations.map((organization) => (
