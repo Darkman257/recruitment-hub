@@ -5,6 +5,7 @@ import Candidates from '@/pages/Candidates';
 import CallCenter from '@/pages/CallCenter';
 import OnboardingQueue from '@/pages/OnboardingQueue';
 import Settings from '@/pages/Settings';
+import CvIntake from '@/pages/CvIntake';
 import { Bell } from 'lucide-react';
 import { AuthGate } from '@/components/auth/AuthGate';
 
@@ -55,6 +56,7 @@ function RecruitmentApp() {
             <Switch>
               <Route path="/" component={Dashboard} />
               <Route path="/candidates" component={Candidates} />
+              <Route path="/cv-intake" component={CvIntake} />
               <Route path="/call-center" component={CallCenter} />
               <Route path="/bridge" component={OnboardingQueue} />
               <Route path="/settings" component={Settings} />
