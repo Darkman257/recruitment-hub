@@ -64,11 +64,11 @@ begin
     raise exception 'CV intake job not found' using errcode = 'P0002';
   end if;
 
-  if v_job.candidate_id is not null
-     and v_job.status in ('parsed', 'needs_review') then
+  if v_job.status in ('parsed', 'needs_review') then
     return jsonb_build_object(
       'ok', true,
       'idempotent', true,
+      'candidate_created', v_job.candidate_id is not null,
       'candidate_id', v_job.candidate_id,
       'status', v_job.status
     );
@@ -90,9 +90,15 @@ begin
   v_phone := nullif(btrim(p_extraction #>> '{candidate,phone}'), '');
 
   if v_full_name is null then
+    if not ('missing_full_name' = any(v_review_reasons)) then
+      v_review_reasons := array_append(v_review_reasons, 'missing_full_name');
+    end if;
+
     update public.recruitment_cv_ingestion_jobs
        set status = 'needs_review',
-           extracted_data = p_extraction,
+           extracted_data = p_extraction || jsonb_build_object(
+             '_review', jsonb_build_object('reasons', to_jsonb(v_review_reasons))
+           ),
            error_message = 'Candidate name was not found; manual review required.'
      where id = p_job_id;
 
