@@ -138,6 +138,7 @@ Deno.serve(async (req: Request) => {
     .select('storage_bucket, storage_path')
     .eq('candidate_id', candidateId)
     .eq('type', 'cv')
+    .eq('storage_bucket', 'recruitment-media')
     .not('storage_path', 'is', null)
     .order('created_at', { ascending: false })
     .limit(1)
