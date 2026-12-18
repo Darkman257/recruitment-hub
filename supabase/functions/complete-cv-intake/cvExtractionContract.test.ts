@@ -7,6 +7,10 @@ type TestPayload = {
   field_evidence: Record<string, Record<string, unknown>>;
 };
 
+function candidateOf(result: NonNullable<ReturnType<typeof validateExtraction>>): Record<string, unknown> {
+  return result.extraction.candidate as Record<string, unknown>;
+}
+
 const base: TestPayload = {
   extraction_version: 'test-v1',
   candidate: {
@@ -30,7 +34,7 @@ const base: TestPayload = {
 Deno.test('accepts an optional missing phone without inventing a value', () => {
   const result = validateExtraction(base);
   if (!result) throw new Error('Expected a valid extraction object');
-  if (result.extraction.candidate.phone !== null) throw new Error('Missing phone must remain null');
+  if (candidateOf(result).phone !== null) throw new Error('Missing phone must remain null');
   if (result.reviewReasons.length !== 0) throw new Error(`Unexpected review reasons: ${result.reviewReasons.join(',')}`);
 });
 
@@ -59,7 +63,7 @@ Deno.test('does not create a candidate name when the CV has no name', () => {
   if (!result?.reviewReasons.includes('missing_full_name')) {
     throw new Error('Expected missing full name to trigger review');
   }
-  if (result.extraction.candidate.full_name !== null) {
+  if (candidateOf(result).full_name !== null) {
     throw new Error('The parser must not invent a candidate name');
   }
 });
@@ -68,7 +72,7 @@ Deno.test('rejects invalid email values without preserving them as email', () =>
   const input = structuredClone(base);
   input.candidate.email = 'not-an-email';
   const result = validateExtraction(input);
-  if (result?.extraction.candidate.email !== null) {
+  if (result ? candidateOf(result).email : undefined !== null) {
     throw new Error('Invalid email should be normalized to null');
   }
   if (!result?.reviewReasons.includes('invalid_email')) {
