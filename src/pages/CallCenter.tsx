@@ -105,7 +105,7 @@ export default function CallCenter() {
 
       setIsDbReady(true);
       setCandidates(data || []);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Fatal operational crash:', err);
       setIsDbReady(false);
     } finally {
@@ -114,7 +114,7 @@ export default function CallCenter() {
   }, []);
 
   useEffect(() => {
-    void fetchCandidates();
+    void Promise.resolve().then(fetchCandidates);
   }, [fetchCandidates]);
 
   const checkQueueStatus = async (candidateId: string) => {
