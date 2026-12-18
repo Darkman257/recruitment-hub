@@ -84,6 +84,11 @@ Expected:
 - Viewer sees the job catalog but no create/pause controls.
 - CV Intake retry is shown only for `uploaded` and `failed` jobs.
 - CV evidence panel shows extracted values, source excerpt, page, confidence, review flags, and duplicate candidate reference.
+- Recruiter can create a company submission only for an approved profile with valid sharing authorization; viewer cannot submit.
+- Duplicate active candidate/job submissions are surfaced as a database conflict; rejected/withdrawn submissions may be resubmitted.
+- Candidate Matching stores the transparent keyword-overlap score and matched/missing terms as submission evidence.
+- CV viewer rejects users without active membership, suspended organizations, candidates without sharing authorization, and candidates without an active submission.
+- CV viewer returns only a 120-second signed URL from the private `recruitment-media` bucket; it never returns a service-role credential or public URL.
 - Retry dispatch does not upload a second copy of the original file.
 - Omega handoff remains a separate action; parsing alone never creates an Omega staff record or activates an employee.
 
