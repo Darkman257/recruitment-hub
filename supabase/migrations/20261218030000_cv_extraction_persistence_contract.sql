@@ -23,6 +23,11 @@ alter table public.recruitment_profiles
 create unique index if not exists uq_recruitment_profiles_candidate_id
   on public.recruitment_profiles(candidate_id);
 
+-- The canonical private object reference is stored in storage_bucket/storage_path.
+-- Never place a raw private path or a temporary signed URL in the legacy public-URL field.
+alter table public.recruitment_documents
+  alter column url drop not null;
+
 alter table public.recruitment_documents
   add column if not exists source_job_id uuid references public.recruitment_cv_ingestion_jobs(id) on delete set null,
   add column if not exists storage_bucket text not null default 'recruitment-media',
@@ -219,7 +224,7 @@ begin
     v_candidate_id,
     v_job.original_filename,
     'cv',
-    v_job.storage_path,
+    null,
     p_job_id,
     'recruitment-media',
     v_job.storage_path
