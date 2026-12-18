@@ -133,7 +133,6 @@ export default function Candidates() {
               <div className="space-y-1.5">
                 <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Contact Phone (Optional)</label>
                 <input 
-                  required
                   type="tel" 
                   value={form.phone}
                   onChange={e => setForm({...form, phone: e.target.value})}
