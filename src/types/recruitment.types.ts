@@ -3,6 +3,7 @@ export type CallStatus = 'pending' | 'no_answer' | 'busy' | 'connected' | 'wrong
 
 export interface JobPosition {
   id: string;
+  organization_id?: string;
   title: string;
   department?: string;
   status: 'open' | 'filled' | 'paused' | 'closed';
