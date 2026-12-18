@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { supabase } from '@/lib/supabase';
 import type { Candidate, CandidateStatus, CallStatus } from '@/types/recruitment.types';
@@ -34,7 +34,7 @@ export default function CallCenter() {
   const handleCopySummary = () => {
     if (!selectedCandidate) return;
     
-    const f = (val: any): string => {
+    const f = (val: unknown): string => {
       if (val === null || val === undefined) return "غير متاح";
       const s = String(val).trim();
       if (s === "" || s.toLowerCase() === "nan" || s.toLowerCase() === "undefined" || s.toLowerCase() === "null" || s === "—") {
@@ -80,9 +80,8 @@ export default function CallCenter() {
     return url && key && !url.includes('your-supabase') && !url.includes('placeholder');
   };
 
-  const fetchCandidates = async () => {
+  const fetchCandidates = useCallback(async () => {
     try {
-      setLoading(true);
       
       if (!checkSupabaseConfig()) {
         setIsDbReady(false);
@@ -112,21 +111,11 @@ export default function CallCenter() {
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchCandidates();
   }, []);
 
   useEffect(() => {
-    if (selectedCandidate) {
-      setCallNotes(selectedCandidate.notes || '');
-      setPhoneOverride(selectedCandidate.phone || '');
-      setInterviewDate('');
-      setQueueMessage(null);
-      checkQueueStatus(selectedCandidate.id);
-    }
-  }, [selectedCandidate]);
+    void fetchCandidates();
+  }, [fetchCandidates]);
 
   const checkQueueStatus = async (candidateId: string) => {
     try {
@@ -144,6 +133,15 @@ export default function CallCenter() {
     } finally {
       setCheckingQueue(false);
     }
+  };
+
+  const selectCandidate = (candidate: Candidate) => {
+    setSelectedCandidate(candidate);
+    setCallNotes(candidate.notes || '');
+    setPhoneOverride(candidate.phone || '');
+    setInterviewDate('');
+    setQueueMessage(null);
+    void checkQueueStatus(candidate.id);
   };
 
   const getOperationalStatus = (cand: Candidate): OperationalStatus => {
@@ -227,8 +225,8 @@ export default function CallCenter() {
       
       // Clean up transient fields
       setInterviewDate('');
-    } catch (err: any) {
-      alert(`Action Failed: ${err.message}`);
+    } catch (err: unknown) {
+      alert(`Action Failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setUpdating(false);
     }
@@ -303,8 +301,8 @@ export default function CallCenter() {
           notes: 'Accepted candidate bridge triggered successfully.'
         });
 
-    } catch (err: any) {
-      setQueueMessage({ type: 'error', text: `Transfer Failed: ${err.message}` });
+    } catch (err: unknown) {
+      setQueueMessage({ type: 'error', text: `Transfer Failed: ${err instanceof Error ? err.message : String(err)}` });
     } finally {
       setUpdating(false);
     }
@@ -365,7 +363,7 @@ export default function CallCenter() {
           The Recruitment Hub environment keys (`VITE_SUPABASE_URL`) are not configured or unreachable. Call Center outreach telemetry is currently offline.
         </p>
         <button 
-          onClick={fetchCandidates}
+          onClick={() => { setLoading(true); void fetchCandidates(); }}
           className="mt-8 h-9 px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-black uppercase tracking-widest text-slate-300 flex items-center gap-2 transition-all"
         >
           <RefreshCw size={12} /> Reconnect Console
@@ -454,7 +452,7 @@ export default function CallCenter() {
                 return (
                   <div 
                     key={cand.id}
-                    onClick={() => setSelectedCandidate(cand)}
+                    onClick={() => selectCandidate(cand)}
                     className={`px-5 py-3.5 flex items-center justify-between cursor-pointer transition-all group ${
                       isSelected 
                         ? 'bg-cyan-500/[0.03] border-l-2 border-cyan-500' 
