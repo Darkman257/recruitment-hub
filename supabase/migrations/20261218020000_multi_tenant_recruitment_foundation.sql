@@ -427,7 +427,7 @@ create or replace function private.guard_recruitment_tenant_identity()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $function$
 begin
   if tg_table_name = 'recruitment_job_positions' then
     if new.organization_id is distinct from old.organization_id then
@@ -447,7 +447,7 @@ begin
   end if;
   return new;
 end;
-$;
+$function$;
 
 drop trigger if exists recruitment_job_positions_guard_tenant on public.recruitment_job_positions;
 create trigger recruitment_job_positions_guard_tenant
@@ -463,12 +463,12 @@ create or replace function private.set_recruitment_updated_at()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
+as $function$
 begin
   new.updated_at := now();
   return new;
 end;
-$;
+$function$;
 
 drop trigger if exists recruitment_organizations_set_updated_at on public.recruitment_organizations;
 create trigger recruitment_organizations_set_updated_at
