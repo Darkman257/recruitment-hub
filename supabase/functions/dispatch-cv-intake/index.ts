@@ -160,14 +160,16 @@ Deno.serve(async (req: Request) => {
           status: 'failed',
           error_message: `Parser webhook returned HTTP ${webhookResponse.status}`,
         })
-        .eq('id', jobId);
+        .eq('id', jobId)
+        .eq('status', 'queued');
       return jsonResponse({ error: 'CV parser webhook rejected the job.' }, 502);
     }
   } catch {
     await adminClient
       .from('recruitment_cv_ingestion_jobs')
       .update({ status: 'failed', error_message: 'Could not reach parser webhook.' })
-      .eq('id', jobId);
+      .eq('id', jobId)
+      .eq('status', 'queued');
     return jsonResponse({ error: 'Could not reach CV parser webhook.' }, 502);
   }
 
