@@ -1,6 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { GlassCard } from '@/components/ui/GlassCard';
-import { Users, Search, UserPlus, Database, RefreshCw, Phone, FileSpreadsheet } from 'lucide-react';
+import { Users, Search, UserPlus, Database, RefreshCw, Phone, FileSpreadsheet, ShieldCheck } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import type { Candidate } from '@/types/recruitment.types';
 
@@ -12,13 +12,12 @@ export default function Candidates() {
 
   const checkSupabaseConfig = () => {
     const url = import.meta.env.VITE_SUPABASE_URL;
-    const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+    const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
     return url && key && !url.includes('your-supabase') && !url.includes('placeholder');
   };
 
-  const fetchCandidates = async () => {
+  const fetchCandidates = useCallback(async () => {
     try {
-      setLoading(true);
       if (!checkSupabaseConfig()) {
         setIsDbReady(false);
         return;
@@ -36,20 +35,20 @@ export default function Candidates() {
 
       setIsDbReady(true);
       setCandidates(data || []);
-    } catch (err) {
+    } catch {
       setIsDbReady(false);
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchCandidates();
-  }, []);
+    void Promise.resolve().then(fetchCandidates);
+  }, [fetchCandidates]);
 
   const filteredCandidates = candidates.filter(c => 
     c.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    c.phone.includes(searchTerm) ||
+    (c.phone ?? '').includes(searchTerm) ||
     (c.email && c.email.toLowerCase().includes(searchTerm.toLowerCase()))
   );
 
@@ -64,6 +63,13 @@ export default function Candidates() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isRegistering, setIsRegistering] = useState(false);
+  const [consentCandidate, setConsentCandidate] = useState<Candidate | null>(null);
+  const [consentStatus, setConsentStatus] = useState<'consented' | 'withdrawn' | 'pending' | 'unknown'>('consented');
+  const [consentSource, setConsentSource] = useState('');
+  const [consentNote, setConsentNote] = useState('');
+  const [savingConsent, setSavingConsent] = useState(false);
+  const [consentError, setConsentError] = useState('');
+  const [consentNotice, setConsentNotice] = useState('');
   const [form, setForm] = useState({
     full_name: '',
     phone: '',
@@ -73,7 +79,7 @@ export default function Candidates() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.full_name || !form.phone) return;
+    if (!form.full_name.trim()) return;
 
     try {
       setIsRegistering(true);
@@ -81,6 +87,7 @@ export default function Candidates() {
         .from('recruitment_candidates')
         .insert([{
           ...form,
+          phone: form.phone.trim() || null,
           status: 'screening',
           call_status: 'pending',
           screening_score: 0
@@ -93,15 +100,109 @@ export default function Candidates() {
       setCandidates(prev => [data as Candidate, ...prev]);
       setIsModalOpen(false);
       setForm({ full_name: '', phone: '', email: '', source: 'DIRECT ENTRY' });
-    } catch (err: any) {
-      alert(`Registration Failed: ${err.message}`);
+    } catch (err: unknown) {
+      alert(`Registration Failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setIsRegistering(false);
     }
   };
 
+  const handleConsentRecord = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!consentCandidate || !consentSource.trim() || !consentNote.trim()) return;
+
+    setSavingConsent(true);
+    setConsentError('');
+    setConsentNotice('');
+    const { error } = await supabase.rpc('record_recruitment_candidate_consent', {
+      p_candidate_id: consentCandidate.id,
+      p_new_status: consentStatus,
+      p_source: consentSource.trim(),
+      p_note: consentNote.trim(),
+    });
+
+    if (error) {
+      setConsentError(error.message);
+    } else {
+      setConsentNotice(`Consent status recorded for ${consentCandidate.full_name}.`);
+      setConsentCandidate(null);
+      setConsentSource('');
+      setConsentNote('');
+      await fetchCandidates();
+    }
+    setSavingConsent(false);
+  };
+
   return (
     <div className="space-y-6 flex flex-col h-[calc(100vh-10rem)]">
+      {consentCandidate && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+          <GlassCard className="relative w-full max-w-lg space-y-4 p-6">
+            <button
+              type="button"
+              onClick={() => setConsentCandidate(null)}
+              className="absolute right-4 top-4 text-slate-500 hover:text-white"
+            >
+              <RefreshCw size={16} className="rotate-45" />
+            </button>
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-black text-white">
+                <ShieldCheck size={17} className="text-cyan-400" /> Candidate sharing consent
+              </h3>
+              <p className="mt-1 text-xs text-slate-400">{consentCandidate.full_name}</p>
+            </div>
+            <p className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-3 text-[10px] leading-relaxed text-amber-300">
+              Record only a real consent decision supported by the source you enter. This action creates an audit event and may make the profile visible to eligible company workspaces.
+            </p>
+            <form onSubmit={handleConsentRecord} className="space-y-3">
+              <label className="block space-y-1.5">
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Consent status</span>
+                <select
+                  value={consentStatus}
+                  onChange={(event) => setConsentStatus(event.target.value as typeof consentStatus)}
+                  className="h-10 w-full rounded-lg border border-white/10 bg-black/30 px-3 text-xs text-white outline-none"
+                >
+                  <option value="consented">Consented to share</option>
+                  <option value="withdrawn">Consent withdrawn</option>
+                  <option value="pending">Pending confirmation</option>
+                  <option value="unknown">Unknown / not confirmed</option>
+                </select>
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Evidence source</span>
+                <input
+                  required
+                  value={consentSource}
+                  onChange={(event) => setConsentSource(event.target.value)}
+                  placeholder="Signed form / candidate email / call reference"
+                  className="h-10 w-full rounded-lg border border-white/10 bg-black/20 px-3 text-xs text-white outline-none focus:border-cyan-500/40"
+                />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Evidence note or reference</span>
+                <textarea
+                  required
+                  rows={3}
+                  value={consentNote}
+                  onChange={(event) => setConsentNote(event.target.value)}
+                  placeholder="Record when and how the candidate gave or withdrew consent. Do not enter sensitive details beyond the evidence reference."
+                  className="w-full rounded-lg border border-white/10 bg-black/20 p-3 text-xs text-white outline-none focus:border-cyan-500/40"
+                />
+              </label>
+              {consentError && <p role="alert" className="text-xs text-red-300">{consentError}</p>}
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setConsentCandidate(null)} className="h-9 rounded-lg border border-white/10 px-4 text-xs text-slate-400">Cancel</button>
+                <button type="submit" disabled={savingConsent || !consentSource.trim() || !consentNote.trim()} className="h-9 rounded-lg bg-cyan-600 px-4 text-xs font-black text-white disabled:opacity-40">
+                  {savingConsent ? 'Recording...' : 'Save consent record'}
+                </button>
+              </div>
+            </form>
+          </GlassCard>
+        </div>
+      )}
+
+      {consentNotice && <p role="status" className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs text-emerald-300">{consentNotice}</p>}
+
       {/* Registration Modal Overlay */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
@@ -131,13 +232,12 @@ export default function Candidates() {
               </div>
 
               <div className="space-y-1.5">
-                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Contact Phone</label>
+                <label className="text-[10px] font-black uppercase tracking-widest text-slate-500">Contact Phone (Optional)</label>
                 <input 
-                  required
                   type="tel" 
                   value={form.phone}
                   onChange={e => setForm({...form, phone: e.target.value})}
-                  placeholder="+20 1XX XXX XXXX"
+                  placeholder="Optional — +20 1XX XXX XXXX"
                   className="w-full h-10 bg-white/5 border border-white/10 rounded-xl px-4 text-xs font-bold text-white outline-none focus:border-cyan-500/50 transition-all font-mono"
                 />
               </div>
@@ -212,7 +312,7 @@ export default function Candidates() {
             Centralized Ledger is decoupled from backend vectors. Supply active `.env` Supabase credentials to synchronize candidates.
           </p>
           <button 
-            onClick={fetchCandidates}
+            onClick={() => { setLoading(true); void fetchCandidates(); }}
             className="mt-8 h-9 px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-black uppercase tracking-widest text-slate-300 flex items-center gap-2 transition-all"
           >
             <RefreshCw size={12} /> Synchronize Registry
@@ -238,9 +338,11 @@ export default function Candidates() {
                     <tr>
                       <th className="px-6 py-4">Candidate Name</th>
                       <th className="px-6 py-4">Contact Mobile</th>
-                      <th className="px-6 py-4">Job Category</th>
+                      <th className="px-6 py-4">Source</th>
                       <th className="px-6 py-4">Status Node</th>
+                      <th className="px-6 py-4">Sharing Consent</th>
                       <th className="px-6 py-4 text-right">Score</th>
+                      <th className="px-6 py-4 text-right">Control</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-white/5 text-xs font-bold text-slate-300">
@@ -260,8 +362,34 @@ export default function Candidates() {
                             {cand.status}
                           </span>
                         </td>
+                        <td className="px-6 py-4">
+                          <span className={`rounded-md border px-2 py-0.5 text-[8px] font-black uppercase tracking-widest ${
+                            cand.sharing_consent_status === 'consented'
+                              ? 'border-emerald-500/20 text-emerald-300'
+                              : cand.sharing_consent_status === 'withdrawn'
+                                ? 'border-red-500/20 text-red-300'
+                                : 'border-amber-500/20 text-amber-300'
+                          }`}>
+                            {cand.sharing_consent_status || 'unknown'}
+                          </span>
+                        </td>
                         <td className="px-6 py-4 text-right font-mono text-cyan-500/80">
                           {cand.screening_score > 0 ? `${cand.screening_score}` : '—'}
+                        </td>
+                        <td className="px-6 py-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConsentCandidate(cand);
+                              setConsentStatus(cand.sharing_consent_status || 'unknown');
+                              setConsentSource('');
+                              setConsentNote('');
+                              setConsentError('');
+                            }}
+                            className="rounded-lg border border-cyan-500/20 px-2.5 py-1.5 text-[9px] font-bold text-cyan-300 hover:bg-cyan-500/10"
+                          >
+                            Manage consent
+                          </button>
                         </td>
                       </tr>
                     ))}

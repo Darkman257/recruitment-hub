@@ -1,24 +1,28 @@
 import type { Candidate } from '@/types/recruitment.types';
 import { User, Briefcase, Award, GraduationCap, ClipboardList, Shield } from 'lucide-react';
-import omegaLogo from '@/assets/omega/omega-logo-clean.png';
 
 interface CandidateCvCoverProps {
   candidate: Candidate;
 }
 
 export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
-  // Parse embedded JSON from notes if it exists
-  let parsedNotes: any = null;
-  if (candidate.notes && typeof candidate.notes === 'string' && candidate.notes.trim().startsWith('{')) {
+  type CandidateData = Record<string, unknown>;
+  const asRecord = (value: unknown): CandidateData | null =>
+    value !== null && typeof value === 'object' && !Array.isArray(value)
+      ? value as CandidateData
+      : null;
+
+  const candidateRecord = candidate as unknown as CandidateData;
+  let parsedNotes: CandidateData | null = null;
+  if (candidate.notes?.trim().startsWith('{')) {
     try {
-      parsedNotes = JSON.parse(candidate.notes);
-    } catch (e) {
-      // Not JSON, ignore
+      parsedNotes = asRecord(JSON.parse(candidate.notes) as unknown);
+    } catch {
+      // Notes are plain text or invalid JSON; retain the original value.
     }
   }
 
-  // Safe field formatter with strict empty/null/nan check
-  const f = (val: any): string => {
+  const f = (val: unknown): string => {
     if (val === null || val === undefined) return "غير متاح";
     const s = String(val).trim();
     if (s === "" || s.toLowerCase() === "nan" || s.toLowerCase() === "undefined" || s.toLowerCase() === "null" || s === "—") {
@@ -27,8 +31,8 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
     return s;
   };
 
-  const getCandidateField = (candidateObj: any, aliases: string[], fallback: string = "غير متاح"): string => {
-    const checkValue = (val: any) => {
+  const getCandidateField = (candidateObj: CandidateData, aliases: string[], fallback: string = "غير متاح"): string => {
+    const checkValue = (val: unknown) => {
       if (val === null || val === undefined) return null;
       const s = String(val).trim();
       if (s === "" || s.toLowerCase() === "nan" || s.toLowerCase() === "undefined" || s.toLowerCase() === "null" || s === "—") {
@@ -37,20 +41,22 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
       return s;
     };
 
-    // Check direct fields first
     for (const alias of aliases) {
       const val = checkValue(candidateObj[alias]);
       if (val !== null) return val;
     }
-    
-    // Check external JSON/metadata sources
-    const extSources = [candidateObj.metadata, candidateObj.raw, candidateObj.import_payload, parsedNotes];
-    for (const src of extSources) {
-      if (src && typeof src === 'object') {
-        for (const alias of aliases) {
-          const val = checkValue(src[alias]);
-          if (val !== null) return val;
-        }
+
+    const extSources = [
+      asRecord(candidateObj.metadata),
+      asRecord(candidateObj.raw),
+      asRecord(candidateObj.import_payload),
+      parsedNotes,
+    ];
+    for (const source of extSources) {
+      if (!source) continue;
+      for (const alias of aliases) {
+        const val = checkValue(source[alias]);
+        if (val !== null) return val;
       }
     }
 
@@ -58,21 +64,22 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
   };
 
   // Mapped Values
-  const name = getCandidateField(candidate, ['full_name', 'name', 'candidate_name']);
-  const phone = getCandidateField(candidate, ['primary_phone', 'phone', 'mobile', 'phone_number']);
-  const email = getCandidateField(candidate, ['email']);
-  const targetRole = getCandidateField(candidate, ['target_role', 'targetRole', 'position', 'applied_position', 'job_title']);
-  const yearsExp = getCandidateField(candidate, ['years_exp', 'yearsExperience', 'years_of_experience', 'experience_years']);
-  const education = getCandidateField(candidate, ['education', 'qualification', 'degree']);
-  const softwareSkills = getCandidateField(candidate, ['software_skills', 'technical_skills', 'skills', 'tools']);
-  const execSummary = getCandidateField(candidate, ['executive_summary_ar', 'executive_summary', 'summary', 'cv_summary']);
-  const sourceFile = getCandidateField(candidate, ['source_file', 'cv_file', 'file_name', 'source']);
-  const decision = getCandidateField(candidate, ['decision', 'import_decision', 'status']);
-  const callPriority = getCandidateField(candidate, ['call_priority', 'priority']);
+  const name = getCandidateField(candidateRecord, ['full_name', 'name', 'candidate_name']);
+  const phone = getCandidateField(candidateRecord, ['primary_phone', 'phone', 'mobile', 'phone_number']);
+  const email = getCandidateField(candidateRecord, ['email']);
+  const targetRole = getCandidateField(candidateRecord, ['target_role', 'targetRole', 'position', 'applied_position', 'job_title']);
+  const yearsExp = getCandidateField(candidateRecord, ['years_exp', 'yearsExperience', 'years_of_experience', 'experience_years']);
+  const education = getCandidateField(candidateRecord, ['education', 'qualification', 'degree']);
+  const softwareSkills = getCandidateField(candidateRecord, ['software_skills', 'technical_skills', 'skills', 'tools']);
+  const execSummary = getCandidateField(candidateRecord, ['executive_summary_ar', 'executive_summary', 'summary', 'cv_summary']);
+  const sourceFile = getCandidateField(candidateRecord, ['source_file', 'cv_file', 'file_name', 'source']);
+  const decision = getCandidateField(candidateRecord, ['decision', 'import_decision', 'status']);
+  const callPriority = getCandidateField(candidateRecord, ['call_priority', 'priority']);
 
   let displayStrengths = "غير متاح";
-  if (parsedNotes && parsedNotes.raw_notes && f(parsedNotes.raw_notes) !== "غير متاح") {
-    displayStrengths = f(parsedNotes.raw_notes);
+  const rawNotes = parsedNotes?.raw_notes;
+  if (rawNotes && f(rawNotes) !== "غير متاح") {
+    displayStrengths = f(rawNotes);
   } else if (candidate.notes && !candidate.notes.trim().startsWith('{') && f(candidate.notes) !== "غير متاح") {
     displayStrengths = f(candidate.notes);
   } else if (softwareSkills !== "غير متاح") {
@@ -123,7 +130,7 @@ export function CandidateCvCover({ candidate }: CandidateCvCoverProps) {
       <div dir="ltr" className="border-b border-cyan-500/30 pb-5 print-header flex items-center justify-between">
         {/* Logo Block (Left) */}
         <div className="flex-shrink-0 text-left">
-          <img src={omegaLogo} alt="OMEGA" className="w-[180px] object-contain print:w-[200px]" />
+          <div className="text-left leading-none"><div className="text-3xl font-black tracking-[0.18em] text-cyan-400 print:text-black">OMEGA</div><div className="mt-1 text-[8px] font-bold tracking-[0.28em] text-slate-500 print:text-slate-600">CONTRACTING &amp; TRADING</div></div>
         </div>
 
         {/* Title Block (Right) */}

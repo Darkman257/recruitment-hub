@@ -9,7 +9,7 @@ export interface ComplianceAuditLog {
   resource_id: string;
   mode_applied: ActionMode;
   risk_level: RiskLevel;
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
   is_compliance_violation: boolean;
   compliance_note?: string;
 }

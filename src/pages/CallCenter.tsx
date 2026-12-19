@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { GlassCard } from '@/components/ui/GlassCard';
 import { supabase } from '@/lib/supabase';
 import type { Candidate, CandidateStatus, CallStatus } from '@/types/recruitment.types';
@@ -34,7 +34,7 @@ export default function CallCenter() {
   const handleCopySummary = () => {
     if (!selectedCandidate) return;
     
-    const f = (val: any): string => {
+    const f = (val: unknown): string => {
       if (val === null || val === undefined) return "غير متاح";
       const s = String(val).trim();
       if (s === "" || s.toLowerCase() === "nan" || s.toLowerCase() === "undefined" || s.toLowerCase() === "null" || s === "—") {
@@ -76,13 +76,12 @@ export default function CallCenter() {
 
   const checkSupabaseConfig = () => {
     const url = import.meta.env.VITE_SUPABASE_URL;
-    const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
+    const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
     return url && key && !url.includes('your-supabase') && !url.includes('placeholder');
   };
 
-  const fetchCandidates = async () => {
+  const fetchCandidates = useCallback(async () => {
     try {
-      setLoading(true);
       
       if (!checkSupabaseConfig()) {
         setIsDbReady(false);
@@ -106,27 +105,17 @@ export default function CallCenter() {
 
       setIsDbReady(true);
       setCandidates(data || []);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Fatal operational crash:', err);
       setIsDbReady(false);
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    fetchCandidates();
   }, []);
 
   useEffect(() => {
-    if (selectedCandidate) {
-      setCallNotes(selectedCandidate.notes || '');
-      setPhoneOverride(selectedCandidate.phone || '');
-      setInterviewDate('');
-      setQueueMessage(null);
-      checkQueueStatus(selectedCandidate.id);
-    }
-  }, [selectedCandidate]);
+    void Promise.resolve().then(fetchCandidates);
+  }, [fetchCandidates]);
 
   const checkQueueStatus = async (candidateId: string) => {
     try {
@@ -144,6 +133,15 @@ export default function CallCenter() {
     } finally {
       setCheckingQueue(false);
     }
+  };
+
+  const selectCandidate = (candidate: Candidate) => {
+    setSelectedCandidate(candidate);
+    setCallNotes(candidate.notes || '');
+    setPhoneOverride(candidate.phone || '');
+    setInterviewDate('');
+    setQueueMessage(null);
+    void checkQueueStatus(candidate.id);
   };
 
   const getOperationalStatus = (cand: Candidate): OperationalStatus => {
@@ -185,7 +183,7 @@ export default function CallCenter() {
         status,
         call_status,
         notes: callNotes,
-        phone: phoneOverride,
+        phone: phoneOverride.trim() || null,
         updated_at: new Date().toISOString()
       };
 
@@ -198,9 +196,16 @@ export default function CallCenter() {
 
       if (patchErr) throw patchErr;
 
-      // Handle supplemental updates like call logs or interviews if relevant
+      // The candidate record is already persisted. Reflect it locally before writing
+      // supplemental records so a later logging failure is never misreported as a rollback.
+      const updatedCand = data as Candidate;
+      setCandidates(prev => prev.map(c => c.id === updatedCand.id ? updatedCand : c));
+      setSelectedCandidate(updatedCand);
+
+      // Supplemental records are checked explicitly; the candidate update remains saved
+      // if either insert fails, and the operator receives an accurate partial-success message.
       if (opStatus === 'Interview Scheduled' && interviewDate) {
-        await supabase
+        const { error: interviewError } = await supabase
           .from('recruitment_interviews')
           .insert({
             candidate_id: selectedCandidate.id,
@@ -209,26 +214,26 @@ export default function CallCenter() {
             status: 'scheduled',
             feedback: 'Scheduled via Recruitment Hub Call Center'
           });
+        if (interviewError) {
+          throw new Error('Candidate status saved, but interview record failed: ' + interviewError.message);
+        }
       }
 
-      // Insert Call Log
-      await supabase
+      const { error: callLogError } = await supabase
         .from('recruitment_call_logs')
         .insert({
           candidate_id: selectedCandidate.id,
           outcome: opStatus,
           notes: callNotes
         });
-
-      // Update Local State
-      const updatedCand = data as Candidate;
-      setCandidates(prev => prev.map(c => c.id === updatedCand.id ? updatedCand : c));
-      setSelectedCandidate(updatedCand);
+      if (callLogError) {
+        throw new Error('Candidate status saved, but call log failed: ' + callLogError.message);
+      }
       
       // Clean up transient fields
       setInterviewDate('');
-    } catch (err: any) {
-      alert(`Action Failed: ${err.message}`);
+    } catch (err: unknown) {
+      alert(`Action Failed: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setUpdating(false);
     }
@@ -243,8 +248,8 @@ export default function CallCenter() {
       return;
     }
 
-    if (!selectedCandidate.full_name || !phoneOverride) {
-      setQueueMessage({ type: 'error', text: 'Missing required data: Full Name and Phone are mandatory.' });
+    if (!selectedCandidate.full_name) {
+      setQueueMessage({ type: 'error', text: 'Missing required data: Full Name is mandatory. Phone can be added later.' });
       return;
     }
 
@@ -253,12 +258,13 @@ export default function CallCenter() {
       setQueueMessage(null);
 
       // 2. Duplicate Protection (Re-verify)
-      const { data: existing } = await supabase
+      const { data: existing, error: lookupError } = await supabase
         .from('recruitment_onboarding_queue')
         .select('id')
         .eq('candidate_id', selectedCandidate.id)
         .maybeSingle();
 
+      if (lookupError) throw lookupError;
       if (existing) {
         setIsQueued(true);
         setQueueMessage({ type: 'info', text: 'Candidate already exists in the Omega Onboarding Queue.' });
@@ -269,14 +275,14 @@ export default function CallCenter() {
       const payload = {
         candidate_id: selectedCandidate.id,
         full_name: selectedCandidate.full_name,
-        phone: phoneOverride,
-        email: selectedCandidate.email || '—',
-        job_title: selectedCandidate.position_id || 'Unspecified',
+        phone: phoneOverride.trim() || null,
+        email: selectedCandidate.email || null,
+        job_title: selectedCandidate.target_role || 'Unspecified',
         status: selectedCandidate.status,
         source: "recruitment_hub",
         queued_at: new Date().toISOString(),
         notes: callNotes,
-        summary: selectedCandidate.summary || '—'
+        summary: selectedCandidate.summary || null
       };
 
       // 4. Insert
@@ -292,10 +298,10 @@ export default function CallCenter() {
       if (insertErr) throw insertErr;
 
       setIsQueued(true);
-      setQueueMessage({ type: 'success', text: 'Successfully queued for Omega Onboarding.' });
 
-      // Optional: Add log entry
-      await supabase
+      // Queue insertion is authoritative. A secondary audit-log failure must not
+      // tell the operator that the already-created Omega handoff failed.
+      const { error: transferLogError } = await supabase
         .from('recruitment_call_logs')
         .insert({
           candidate_id: selectedCandidate.id,
@@ -303,15 +309,22 @@ export default function CallCenter() {
           notes: 'Accepted candidate bridge triggered successfully.'
         });
 
-    } catch (err: any) {
-      setQueueMessage({ type: 'error', text: `Transfer Failed: ${err.message}` });
+      setQueueMessage({
+        type: 'success',
+        text: transferLogError
+          ? 'Candidate queued for Omega review. Transfer audit log could not be saved.'
+          : 'Successfully queued for Omega Onboarding.'
+      });
+
+    } catch (err: unknown) {
+      setQueueMessage({ type: 'error', text: `Transfer Failed: ${err instanceof Error ? err.message : String(err)}` });
     } finally {
       setUpdating(false);
     }
   };
 
-  const getWhatsAppLink = (phone: string, name: string) => {
-    if (!phone) return '#';
+  const getWhatsAppLink = (phone: string | null | undefined, name: string) => {
+    if (!phone?.trim()) return '';
     // Clean and format Egyptian number
     let cleanNum = phone.replace(/\D/g, '');
     if (cleanNum.endsWith('.0')) cleanNum = cleanNum.substring(0, cleanNum.length - 2);
@@ -345,7 +358,7 @@ export default function CallCenter() {
     const opStatus = getOperationalStatus(cand);
     const matchesSearch = 
       cand.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      cand.phone.includes(searchTerm) ||
+      (cand.phone ?? '').includes(searchTerm) ||
       (cand.email && cand.email.toLowerCase().includes(searchTerm.toLowerCase()));
     
     const matchesFilter = statusFilter === 'All' || opStatus === statusFilter;
@@ -365,7 +378,7 @@ export default function CallCenter() {
           The Recruitment Hub environment keys (`VITE_SUPABASE_URL`) are not configured or unreachable. Call Center outreach telemetry is currently offline.
         </p>
         <button 
-          onClick={fetchCandidates}
+          onClick={() => { setLoading(true); void fetchCandidates(); }}
           className="mt-8 h-9 px-5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-black uppercase tracking-widest text-slate-300 flex items-center gap-2 transition-all"
         >
           <RefreshCw size={12} /> Reconnect Console
@@ -454,7 +467,7 @@ export default function CallCenter() {
                 return (
                   <div 
                     key={cand.id}
-                    onClick={() => setSelectedCandidate(cand)}
+                    onClick={() => selectCandidate(cand)}
                     className={`px-5 py-3.5 flex items-center justify-between cursor-pointer transition-all group ${
                       isSelected 
                         ? 'bg-cyan-500/[0.03] border-l-2 border-cyan-500' 
@@ -524,13 +537,13 @@ export default function CallCenter() {
                 {/* Contact Utilities Row */}
                 <div className="grid grid-cols-2 gap-3 shrink-0">
                   <a 
-                    href={`tel:${phoneOverride}`}
+                    href={phoneOverride.trim() ? `tel:${phoneOverride.trim()}` : undefined}
                     className="h-10 border border-white/5 bg-white/[0.02] hover:bg-cyan-600/10 hover:border-cyan-500/30 rounded-xl flex items-center justify-center gap-2 text-xs font-black text-slate-300 tracking-widest uppercase transition-all cursor-pointer"
                   >
                     <Phone size={14} className="text-cyan-400" /> Voice Call
                   </a>
                   <a 
-                    href={getWhatsAppLink(phoneOverride, selectedCandidate.full_name)}
+                    href={getWhatsAppLink(phoneOverride, selectedCandidate.full_name) || undefined}
                     target="_blank"
                     rel="noreferrer"
                     className="h-10 bg-emerald-600/10 hover:bg-emerald-600 border border-emerald-500/20 text-emerald-400 hover:text-white rounded-xl flex items-center justify-center gap-2 text-xs font-black tracking-widest uppercase transition-all"

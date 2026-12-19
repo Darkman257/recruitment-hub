@@ -1,43 +1,4 @@
-import { GlassCard } from '@/components/ui/GlassCard';
-import { Bot } from 'lucide-react';
-
-export default function Settings() {
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-1">
-        <h2 className="text-xl font-black tracking-tight text-white">SYSTEM PREFERENCES</h2>
-        <p className="text-xs text-slate-400 uppercase tracking-widest">Engine settings and database sync controllers</p>
-      </div>
-
-      <GlassCard className="max-w-2xl flex flex-col gap-6">
-        <div className="flex items-center gap-3 border-b border-white/5 pb-4">
-          <Bot className="text-cyan-400" size={20} />
-          <div>
-            <h3 className="text-sm font-bold text-white">Sally AI Module Status</h3>
-            <p className="text-[10px] text-slate-500 font-medium">Agent configuration status across operational channels</p>
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between p-4 bg-black/20 rounded-xl border border-white/5">
-          <div>
-            <p className="text-xs font-bold text-slate-200">WhatsApp Bridge Listening</p>
-            <p className="text-[10px] text-slate-500 mt-0.5">Auto-intercepting inbound resumes from candidates</p>
-          </div>
-          <div className="h-5 w-10 rounded-full bg-slate-800 flex items-center p-0.5 cursor-not-allowed opacity-60">
-            <div className="h-4 w-4 rounded-full bg-slate-600" />
-          </div>
-        </div>
-
-        <div className="flex items-center justify-between p-4 bg-black/20 rounded-xl border border-white/5">
-          <div>
-            <p className="text-xs font-bold text-slate-200">AI Resume Summarization</p>
-            <p className="text-[10px] text-slate-500 mt-0.5">Generate metadata vectors upon new ingestions</p>
-          </div>
-          <div className="h-5 w-10 rounded-full bg-cyan-950 flex items-center justify-end p-0.5 cursor-not-allowed opacity-60">
-            <div className="h-4 w-4 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(34,211,238,0.4)]" />
-          </div>
-        </div>
-      </GlassCard>
-    </div>
-  );
-}
+import {GlassCard} from '@/components/ui/GlassCard';
+import {Bot,MessageCircle,ShieldCheck,Info,Database,LockKeyhole} from 'lucide-react';
+const integrations=[{title:'CV extraction',description:'The parser and n8n workflow must be configured and deployed before uploaded CVs can be extracted.',icon:Bot,state:'Configuration required'},{title:'WhatsApp',description:'No live WhatsApp listener is controlled by this screen. No messages are monitored or sent here.',icon:MessageCircle,state:'Not connected'},{title:'Supabase',description:'Data access uses the signed-in session and database row-level security.',icon:Database,state:'Session protected'},{title:'Omega approval',description:'Recruitment HUB stages handoffs. Final staff approval and activation remain in Omega.',icon:ShieldCheck,state:'Manual approval'}];
+export default function Settings(){return <div className="space-y-6"><div><p className="text-xs font-semibold uppercase tracking-[.18em] text-cyan-400">Workspace configuration</p><h1 className="mt-2 text-2xl font-bold text-white">Settings & integrations</h1><p className="mt-1 text-sm text-slate-500">Actual integration boundaries, without simulated controls.</p></div><div className="grid gap-3 lg:grid-cols-2">{integrations.map(({title,description,icon:Icon,state})=><GlassCard key={title} className="p-5"><div className="flex items-start gap-3"><span className="rounded-xl border border-cyan-500/15 bg-cyan-500/5 p-3 text-cyan-300"><Icon size={19}/></span><div><h2 className="text-sm font-semibold text-white">{title}</h2><p className="mt-2 text-xs leading-relaxed text-slate-400">{description}</p><p className="mt-3 inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[.02] px-2.5 py-1.5 text-[11px] text-slate-300"><Info size={12}/>{state}</p></div></div></GlassCard>)}</div><div className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/[.02] p-4"><LockKeyhole size={17} className="mt-0.5 text-slate-400"/><p className="text-xs leading-relaxed text-slate-400">Webhook URLs and provider secrets belong in Supabase Function Secrets or the authorized automation environment, never in browser settings or source control.</p></div></div>}
